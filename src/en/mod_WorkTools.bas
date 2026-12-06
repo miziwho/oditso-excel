@@ -10286,7 +10286,8 @@ Public Function wtHfMode() As String
 End Function
 
 Public Sub wtHfSetMode(ByVal m As String)
-    WriteSetting "hfMode", m
+    ' save only when it changes (each save writes PERSONAL.XLSB to disk)
+    If wtHfMode() <> m Then WriteSetting "hfMode", m
 End Sub
 
 '------------------------------------------------------------
@@ -10606,6 +10607,7 @@ Public Function wtLsGet(ByVal key As String) As String
 End Function
 
 Public Sub wtLsSet(ByVal key As String, ByVal v As String)
+    If wtLsGet(key) = v Then Exit Sub   ' save only when it changes
     Select Case key
         Case "q": WriteSetting "lsQuote", v
         Case "s": WriteSetting "lsSep", v

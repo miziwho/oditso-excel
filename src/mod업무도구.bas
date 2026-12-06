@@ -10225,7 +10225,8 @@ Public Function wtHfMode() As String
 End Function
 
 Public Sub wtHfSetMode(ByVal m As String)
-    설정쓰기 "hfMode", m
+    ' 바뀔 때만 저장 (저장할 때마다 PERSONAL.XLSB 를 디스크에 쓰므로)
+    If wtHfMode() <> m Then 설정쓰기 "hfMode", m
 End Sub
 
 '------------------------------------------------------------
@@ -10545,6 +10546,7 @@ Public Function wtLsGet(ByVal key As String) As String
 End Function
 
 Public Sub wtLsSet(ByVal key As String, ByVal v As String)
+    If wtLsGet(key) = v Then Exit Sub   ' 바뀔 때만 저장
     Select Case key
         Case "q": 설정쓰기 "lsQuote", v
         Case "s": 설정쓰기 "lsSep", v
