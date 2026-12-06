@@ -1,8 +1,8 @@
-# Excel Work Tools v1.1
+# Excel Work Tools v1.2
 
 *[한국어 README](README.md)*
 
-**39 everyday Excel jobs, one key each.** Unpivot columns, multi-VLOOKUP, compare two
+**41 everyday Excel jobs, one key each.** Unpivot columns, multi-VLOOKUP, compare two
 lists — the things Power Query or a long manual routine used to be needed for.
 Excel 2016+ on Windows.
 
@@ -28,12 +28,12 @@ Step-by-step instructions are in [`src/en/INSTALL.txt`](src/en/INSTALL.txt) and 
 | `Ctrl+Shift+W` | AutoFit rows and columns |
 | `Ctrl+Shift+K` | Stick the shortcut list onto the sheet |
 
-There is no need to memorise 39. `Ctrl+Shift+M` opens a menu holding every one of them,
+There is no need to memorise 41. `Ctrl+Shift+M` opens a menu holding every one of them,
 each printed with its shortcut.
 
-## All 39 shortcuts
+## All 41 shortcuts
 
-29 on `Ctrl+Shift`, 10 on `Ctrl+Alt`.
+29 on `Ctrl+Shift`, 12 on `Ctrl+Alt`.
 
 ### Edit
 
@@ -52,6 +52,8 @@ each printed with its shortcut.
 | `Ctrl+Alt+S` | Center Across Selection (centered without merging) | `Ctrl+Z` |
 | `Ctrl+Alt+X` | Format Brush (copy and paste with one key) | `Ctrl+Z` |
 | `Ctrl+Alt+F` | Find by Value (matches the result, selects every hit) | — |
+| `Ctrl+Alt+H` | Find by Header — many copied values in one column at once (filter / colour rows) | ✓ (colour) |
+| `Ctrl+Alt+L` | Make List — selected cells as one `'a', 'b', 'c'` line (choose quotes, separator, brackets) | — |
 
 ### Fill & Select
 
@@ -142,9 +144,9 @@ If you installed it by hand, delete `PERSONAL.XLSB` from the `XLSTART` folder.
 
 ## User guide
 
-- [`docs/Excel_Work_Tools_v1.1_Guide.html`](docs/Excel_Work_Tools_v1.1_Guide.html)
+- [`docs/Excel_Work_Tools_v1.2_Guide.html`](docs/Excel_Work_Tools_v1.2_Guide.html)
 
-Install, all 39 features, screenshots and a FAQ on one page. It opens in English and the
+Install, all 41 features, screenshots and a FAQ on one page. It opens in English and the
 **한국어** button in the sidebar switches the whole page to Korean.
 
 Ten of its screenshots still show Korean Windows and Korean Excel dialogs — those are

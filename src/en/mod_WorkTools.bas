@@ -2,7 +2,7 @@ Attribute VB_Name = "mod_WorkTools"
 Option Explicit
 
 '============================================================
-'  Excel Work Tools  v1.1.0   (2026-11-01)
+'  Excel Work Tools  v1.2.0   (2026-12-05)
 '  A single module, for PERSONAL.XLSB only
 '
 '  Install : in the VBE, use [Import File] to add this one file,
@@ -50,13 +50,15 @@ Option Explicit
 '    Ctrl+Alt+X    Copy / Paste Formatting (one key, alternating)
 '    Ctrl+Alt+D    Compare Two Columns (both ways, is it in the list)
 '    Ctrl+Alt+B    Column Headers to Row Data (unpivot)
+'    Ctrl+Alt+H    Find by Header (many values at once, v1.2)
+'    Ctrl+Alt+L    Make List ('a', 'b', 'c', v1.2)
 '    (automatic)   asks about the open password when a saved file is closed
 '============================================================
 
 Private Const FORMAT_BRUSH_SECONDS As Long = 40
-Public Const TOOL_VERSION As String = "1.1.0"
-Public Const TOOL_VERSION_DATE As String = "2026-11-01"
-Public Const BUILD_TIME As String = "2026-11-01 18:50"
+Public Const TOOL_VERSION As String = "1.2.0"
+Public Const TOOL_VERSION_DATE As String = "2026-12-05"
+Public Const BUILD_TIME As String = "2026-12-05 21:00"
 Public Const AUTHOR As String = "SH"
 Public Const SITE As String = "oditso.com"
 
@@ -203,6 +205,28 @@ Private mUndoOn As Boolean
 
 
 '============================================================
+'  v1.2  Advanced Filter safety · Find by Header · Make List
+'============================================================
+
+Private Const WT_LIST_NAME As String = "WT_AFList"
+Private Const WT_CRIT_NAME As String = "WT_AFCrit"
+Private Const WT_CRIT_ROWS As Long = 3
+Private Const BAR_HDR_FIND As String = "WT_HeaderFindBar"
+Private Const BAR_MAKE_LIST As String = "WT_MakeListBar"
+
+Private wtHfValues As Variant
+Private wtHfCount As Long
+Private wtHfTable As Range
+
+Private wtHfUndoOn As Boolean
+Private wtHfUndoRg As Range
+Private wtHfUndoColor As Variant
+Private wtHfUndoIdx As Variant
+
+Private wtLsRange As Range
+
+
+'============================================================
 '  A. Saving / reading settings  (defined names - no sheet needed)
 '============================================================
 
@@ -301,6 +325,8 @@ Public Sub RegisterShortcuts()
     Application.OnKey "^%x", p & "FormatBrush"
     Application.OnKey "^%d", p & "CompareTwoColumns"
     Application.OnKey "^%b", p & "Unpivot"
+    Application.OnKey "^%h", p & "FindByHeader"
+    Application.OnKey "^%l", p & "MakeList"
     Application.OnKey "^%g", p & "SubtotalCount"
     Err.Clear
     On Error GoTo 0
@@ -352,6 +378,8 @@ Public Sub UnregisterShortcuts()
     Application.OnKey "^%d"
     Application.OnKey "^%b"
     Application.OnKey "^%g"
+    Application.OnKey "^%h"
+    Application.OnKey "^%l"
     Err.Clear
     On Error GoTo 0
 End Sub
@@ -1546,6 +1574,7 @@ Public Sub MacroLauncher()
 
     AddMenuItem cb, "Turn filter on / off", "ToggleAutoFilter", "Ctrl+Shift+A", True
     AddMenuItem cb, "Filter by Selected Cells", "FilterBySelectedValue", "Ctrl+Shift+Z"
+    AddMenuItem cb, "Find by Header (many values at once)", "FindByHeader", "Ctrl+Alt+H"
     AddMenuItem cb, "Run Advanced Filter", "AdvancedFilter", "Ctrl+Shift+F"
     AddMenuItem cb, "Set Up Advanced Filter Criteria", "BuildCriteriaBlock", "Ctrl+Shift+R"
     AddMenuItem cb, "Advanced Filter Range", "ShowAdvancedFilterRange", ""
@@ -1554,6 +1583,7 @@ Public Sub MacroLauncher()
 
     AddMenuItem cb, "Export Sheet as Text (for txt->dat conversion)", "ExportSheetAsText", "Ctrl+Shift+E", True
     AddMenuItem cb, "Copy File Path", "CopyFilePath", "Ctrl+Shift+N"
+    AddMenuItem cb, "Make List ('a', 'b', 'c')", "MakeList", "Ctrl+Alt+L"
     AddMenuItem cb, "Find by Value (matches the result)", "FindByValue", "Ctrl+Alt+F"
 
     AddMenuItem cb, "Set Password", "SetPassword", "Ctrl+Shift+P", True
@@ -1803,100 +1833,6 @@ Fail:
     CheckHeaders = True                       ' when it cannot be decided, let it through and leave it to Excel's own error
 End Function
 
-'------------------------------------------------------------
-' advanced filter (Ctrl+Shift+F)
-'   builds the criteria block when there is none, and runs the filter when there is.
-'------------------------------------------------------------
-Public Sub AdvancedFilter()
-    Dim ws As Worksheet
-    Dim data As Range, criteria As Range
-    Dim badName As String
-    Dim n As Long
-
-    If ActiveWorkbook Is Nothing Then Exit Sub
-    If TypeName(ActiveSheet) <> "Worksheet" Then
-        MsgBox "Please run this on a worksheet.", vbExclamation, "AdvancedFilter"
-        Exit Sub
-    End If
-    Set ws = ActiveSheet
-
-    '--- clear the advanced filter when one is already on (toggle) ---
-    On Error Resume Next
-    If ws.FilterMode And Not ws.AutoFilterMode Then
-        ws.ShowAllData
-        Err.Clear
-        On Error GoTo 0
-        Application.StatusBar = "Advanced Filter cleared. Press again to filter by the criteria."
-        ScheduleStatusClear
-        Exit Sub
-    End If
-    Err.Clear
-    On Error GoTo 0
-
-    Set data = DataBlock(ws)
-    If data Is Nothing Then
-        MsgBox "Could not find any data.", vbExclamation, "AdvancedFilter"
-        Exit Sub
-    End If
-    If data.Rows.Count < 2 Then
-        MsgBox "A header row and data rows are both required.", vbExclamation, "AdvancedFilter"
-        Exit Sub
-    End If
-
-    Set criteria = CriteriaBlock(ws, data)
-
-    '--- build the criteria block when there is none ---
-    If criteria Is Nothing Then
-        BuildCriteriaBlock
-        Exit Sub
-    End If
-
-    '--- when no criteria values are typed yet, jump to where they go ---
-    If criteria.Rows.Count < 2 Then
-        On Error Resume Next
-        Application.Goto ws.Cells(criteria.Row + 1, criteria.Column), False
-        ws.Cells(criteria.Row + 1, criteria.Column).Select
-        Err.Clear
-        On Error GoTo 0
-        MsgBox "The criteria block has no values yet." & vbCrLf & _
-               "Type the criteria under the headers, then run again.", _
-               vbExclamation, "AdvancedFilter"
-        Exit Sub
-    End If
-
-    '--- header check ---
-    If Not CheckHeaders(data, criteria, badName) Then
-        MsgBox "Criteria header '" & badName & "' is not in the data headers." & vbCrLf & _
-               "Please make the name match the data exactly.", vbExclamation, "AdvancedFilter"
-        Exit Sub
-    End If
-
-    On Error GoTo Fail
-
-    ' clear the previous filter state first
-    On Error Resume Next
-    ws.ShowAllData
-    Err.Clear
-    On Error GoTo Fail
-
-    data.AdvancedFilter Action:=xlFilterInPlace, _
-                          CriteriaRange:=criteria, _
-                          Unique:=False
-
-    n = VisibleRowCount(data)
-
-    Application.StatusBar = "Advanced Filter applied  |  list " & data.Address(False, False) & _
-                            "  Criteria " & criteria.Address(False, False) & _
-                            "  Result " & Format$(n, "#,##0") & " rows  |  clear with Ctrl+Shift+R"
-    ScheduleStatusClear
-    Exit Sub
-
-Fail:
-    MsgBox "Could not apply the Advanced Filter." & vbCrLf & vbCrLf & _
-           "List range: " & data.Address(False, False) & vbCrLf & _
-           "Criteria range: " & criteria.Address(False, False) & vbCrLf & vbCrLf & _
-           "Error " & Err.Number & ": " & Err.Description, vbExclamation, "AdvancedFilter"
-End Sub
 
 '------------------------------------------------------------
 ' how many rows the filter left (header not counted)
@@ -1911,164 +1847,8 @@ Fail:
     VisibleRowCount = 0
 End Function
 
-'------------------------------------------------------------
-' build the criteria block - copy the data headers below
-'------------------------------------------------------------
-Public Sub BuildCriteriaBlock()
-    Dim errNo As Long, errDesc As String
-    Dim ws As Worksheet
-    Dim data As Range, existing As Range
-    Dim header As Range, target As Range
-    Dim undoRange As Range
-    Dim pasteRow As Long
-    Dim r1 As Long, r2 As Long, c1 As Long, c2 As Long
-
-    If ActiveWorkbook Is Nothing Then Exit Sub
-    If TypeName(ActiveSheet) <> "Worksheet" Then
-        MsgBox "Please run this on a worksheet.", vbExclamation, "Build Criteria Block"
-        Exit Sub
-    End If
-    Set ws = ActiveSheet
-
-    Set data = DataBlock(ws)
-    If data Is Nothing Then
-        MsgBox "Could not find any data.", vbExclamation, "Build Criteria Block"
-        Exit Sub
-    End If
-
-    Set existing = CriteriaBlock(ws, data)
-    If Not existing Is Nothing Then
-        If MsgBox("Criteria columns already exist. (" & existing.Address(False, False) & ")" & vbCrLf & _
-                  "Clear it and build a new one?" & vbCrLf & vbCrLf & _
-                  "You can undo this with Ctrl+Z.", _
-                  vbYesNo + vbQuestion, "Set Up Criteria Columns") = vbNo Then Exit Sub
-    End If
-
-    On Error GoTo Fail
-
-    Set header = data.Rows(1)
-    pasteRow = data.Row + data.Rows.Count      ' end of data + 1 = the blank line
-    pasteRow = pasteRow + 1                          ' the criteria headers go below that
-
-    Set target = ws.Cells(pasteRow, data.Column)
-
-    '--- kept so it can be undone : before clearing, both the old block and where the new one goes ---
-    r1 = pasteRow
-    r2 = pasteRow
-    c1 = data.Column
-    c2 = data.Column + data.Columns.Count - 1
-
-    If Not existing Is Nothing Then
-        If existing.Row < r1 Then r1 = existing.Row
-        If existing.Row + existing.Rows.Count - 1 > r2 Then r2 = existing.Row + existing.Rows.Count - 1
-        If existing.Column < c1 Then c1 = existing.Column
-        If existing.Column + existing.Columns.Count - 1 > c2 Then c2 = existing.Column + existing.Columns.Count - 1
-    End If
-
-    Set undoRange = ws.Range(ws.Cells(r1, c1), ws.Cells(r2, c2))
-    SaveCriteriaBlock undoRange
-
-    '--- now clear it ---
-    If Not existing Is Nothing Then
-        On Error Resume Next
-        existing.Clear
-        Err.Clear
-        On Error GoTo Fail
-    End If
-
-    header.Copy
-    target.PasteSpecial xlPasteValues
-    target.PasteSpecial xlPasteFormats
-    Application.CutCopyMode = False
-
-    On Error Resume Next
-    Application.OnUndo "Undo Set Up Criteria Columns", MacroPrefix() & "UndoCriteriaBlock"
-    Err.Clear
-    On Error GoTo Fail
-
-    On Error Resume Next
-    ws.Cells(pasteRow + 1, data.Column).Select
-    Err.Clear
-    On Error GoTo Fail
-
-    Application.StatusBar = "Criteria columns are ready. Type the criteria, then press Ctrl+Shift+F." & _
-                            "  |  Ctrl+Z to undo"
-    ScheduleStatusClear
-    Exit Sub
-
-Fail:
-    errNo = Err.Number
-    errDesc = Err.Description
-    On Error Resume Next
-    Application.CutCopyMode = False
-    Err.Clear
-    On Error GoTo 0
-    MsgBox "Could not set up the criteria columns." & vbCrLf & _
-           "Error " & errNo & ": " & errDesc, vbExclamation, "Set Up Criteria Columns"
-End Sub
 
 
-'------------------------------------------------------------
-' check the advanced filter ranges - shows what was read as data and as criteria
-'------------------------------------------------------------
-Public Sub ShowAdvancedFilterRange()
-    Dim ws As Worksheet
-    Dim data As Range, criteria As Range
-    Dim s As String
-    Dim blankLine As Long
-    Dim badName As String
-
-    If ActiveWorkbook Is Nothing Then Exit Sub
-    If TypeName(ActiveSheet) <> "Worksheet" Then
-        MsgBox "Please run this on a worksheet.", vbExclamation, "Advanced Filter Range"
-        Exit Sub
-    End If
-    Set ws = ActiveSheet
-
-    Set data = DataBlock(ws)
-
-    If data Is Nothing Then
-        MsgBox "Could not find the data block." & vbCrLf & _
-               "Please check whether the sheet is empty.", vbExclamation, "Advanced Filter Range"
-        Exit Sub
-    End If
-
-    s = "■ Data block" & vbCrLf & _
-        "   Range : " & data.Address(False, False) & vbCrLf & _
-        "   Size : " & Format$(data.Rows.Count, "#,##0") & " rows x " & _
-                       data.Columns.Count & "Column" & vbCrLf & _
-        "   Header : " & HeaderList(data) & vbCrLf & vbCrLf
-
-    Set criteria = CriteriaBlock(ws, data)
-
-    If criteria Is Nothing Then
-        blankLine = data.Row + data.Rows.Count
-        s = s & "■ Criteria block  ->  none" & vbCrLf & vbCrLf & _
-                "Data " & (data.Row + data.Rows.Count - 1) & " and ends at row " & vbCrLf & _
-                "There are no rows with values below it." & vbCrLf & vbCrLf & _
-                "Running [Build a new criteria block] will" & vbCrLf & _
-                blankLine & " rows will be cleared and " & (blankLine + 1) & " the headers go into row "
-        MsgBox s, vbInformation, "Advanced Filter Range"
-        Exit Sub
-    End If
-
-    s = s & "■ Criteria block" & vbCrLf & _
-            "   Range : " & criteria.Address(False, False) & vbCrLf & _
-            "   Size : " & criteria.Rows.Count & " rows x " & criteria.Columns.Count & "Column" & vbCrLf & _
-            "   Header : " & HeaderList(criteria) & vbCrLf & vbCrLf
-
-    If criteria.Rows.Count < 2 Then
-        s = s & "* No criteria values yet." & vbCrLf & _
-                "   Below the header : " & (criteria.Row + 1) & "Type the criteria into row "
-    ElseIf Not CheckHeaders(data, criteria, badName) Then
-        s = s & "* Criteria header '" & badName & "'" & vbCrLf & _
-                " is not in the data headers. Please check the spelling."
-    Else
-        s = s & "○ Ready to filter.  (Ctrl+Shift+F)"
-    End If
-
-    MsgBox s, vbInformation, "Advanced Filter Range"
-End Sub
 
 Private Function HeaderList(ByVal rng As Range) As String
     Dim i As Long
@@ -2993,13 +2773,14 @@ Private Function CheatSheetText() As String
     s = s & "[ Filter ]" & vbLf
     s = s & "Ctrl+Shift+A    Filter On / Off" & vbLf
     s = s & "Ctrl+Shift+Z    Filter by selected cells  (press again to clear those columns)" & vbLf
+    s = s & "Ctrl+Alt+H      Find by Header  (copy a list of values, pick a column)" & vbLf
     s = s & "Ctrl+Shift+F    Run Advanced Filter  (press again to clear)" & vbLf
-    s = s & "Ctrl+Shift+R    Set Up Criteria Columns  (headers copied for you)" & vbLf
-    s = s & "        Advanced Filter needs one blank row below the data," & vbLf
-    s = s & "        then a criteria block under it." & vbLf & vbLf
+    s = s & "Ctrl+Shift+R    Set Up Criteria Columns  (click in the table, preview first)" & vbLf
+    s = s & "        Stops instead of writing over cells that are not empty." & vbLf & vbLf
     s = s & "[ Export ]" & vbLf
     s = s & "Ctrl+Shift+E    Export Sheet as Text  (for txt -> dat conversion)" & vbLf
-    s = s & "Ctrl+Shift+N    Copy File Path  (full path to the clipboard)" & vbLf & vbLf
+    s = s & "Ctrl+Shift+N    Copy File Path  (full path to the clipboard)" & vbLf
+    s = s & "Ctrl+Alt+L      Make List  ('a', 'b', 'c' / choose quotes and separator)" & vbLf & vbLf
     s = s & "[ Other ]" & vbLf
     s = s & "Ctrl+Alt+F      Find by Value  (matches results, selects every hit)" & vbLf
     s = s & "Ctrl+Shift+P    Set Password  (open password, default 1234)" & vbLf
@@ -9838,4 +9619,1077 @@ Public Sub CommaFormatDefaults()
     WriteSetting "cmaColor", "R"
     WriteSetting "cmaZero", "D"
     CommaFormatMenu
+End Sub
+
+
+'------------------------------------------------------------
+' Hidden sheet-level names
+'------------------------------------------------------------
+Private Function wtNamedRange(ByVal ws As Worksheet, ByVal nm As String) As Range
+    Dim n As Name
+    On Error Resume Next
+    Set n = ws.Names(nm)
+    If Not n Is Nothing Then
+        Set wtNamedRange = n.RefersToRange
+        If Not wtNamedRange Is Nothing Then
+            If wtNamedRange.Worksheet.Name <> ws.Name Then Set wtNamedRange = Nothing
+        End If
+    End If
+    Err.Clear
+    On Error GoTo 0
+End Function
+
+Private Sub wtSetName(ByVal ws As Worksheet, ByVal nm As String, ByVal rg As Range)
+    On Error Resume Next
+    ws.Names(nm).Delete
+    Err.Clear
+    ws.Names.Add Name:=nm, RefersTo:="=" & rg.Address(True, True, xlA1, True), Visible:=False
+    Err.Clear
+    On Error GoTo 0
+End Sub
+
+Private Sub wtDropName(ByVal ws As Worksheet, ByVal nm As String)
+    On Error Resume Next
+    ws.Names(nm).Delete
+    Err.Clear
+    On Error GoTo 0
+End Sub
+
+Private Function wtIsEmptyRange(ByVal rg As Range, ByVal ignore As Range) As Boolean
+    Dim c As Range
+    wtIsEmptyRange = True
+    If rg Is Nothing Then Exit Function
+    For Each c In rg.Cells
+        If Len(CStr(c.Formula)) > 0 Then
+            If ignore Is Nothing Then
+                wtIsEmptyRange = False: Exit Function
+            ElseIf Intersect(c, ignore) Is Nothing Then
+                wtIsEmptyRange = False: Exit Function
+            End If
+        ElseIf c.MergeCells Then
+            wtIsEmptyRange = False: Exit Function
+        End If
+    Next c
+End Function
+
+'------------------------------------------------------------
+' Find the advanced filter list range
+'   1) range remembered by Ctrl+Shift+R
+'   2) the table the cursor is in
+'   3) old way (first block on the sheet)
+'------------------------------------------------------------
+Private Function wtListRange(ByVal ws As Worksheet, ByRef how As Long) As Range
+    Dim rg As Range, cr As Range
+    Dim crit As Range
+
+    how = 0
+    Set rg = wtNamedRange(ws, WT_LIST_NAME)
+    If Not rg Is Nothing Then
+        ' follow rows added below (same header row and width only)
+        On Error Resume Next
+        Set cr = rg.Cells(1, 1).CurrentRegion
+        Err.Clear
+        On Error GoTo 0
+        Set crit = wtNamedRange(ws, WT_CRIT_NAME)
+        If Not cr Is Nothing Then
+            If cr.Row = rg.Row And cr.Column = rg.Column And _
+               cr.Columns.Count = rg.Columns.Count And cr.Rows.Count > rg.Rows.Count Then
+                If crit Is Nothing Then
+                    Set rg = cr
+                ElseIf Intersect(cr, crit) Is Nothing Then
+                    Set rg = cr
+                End If
+            End If
+        End If
+        how = 1
+        Set wtListRange = rg
+        Exit Function
+    End If
+
+    Set crit = wtNamedRange(ws, WT_CRIT_NAME)
+    If TypeName(Selection) = "Range" Then
+        If Len(CStr(ActiveCell.Formula)) > 0 Then
+            Set cr = SkipNonHeaderRows(ActiveCell.CurrentRegion)
+            If Not cr Is Nothing Then
+                If cr.Rows.Count >= 2 Then
+                    If crit Is Nothing Then
+                        how = 2
+                        Set wtListRange = cr
+                        Exit Function
+                    ElseIf Intersect(cr, crit) Is Nothing Then
+                        how = 2
+                        Set wtListRange = cr
+                        Exit Function
+                    End If
+                End If
+            End If
+        End If
+    End If
+
+    Set rg = DataBlock(ws)
+    If Not rg Is Nothing Then how = 3
+    Set wtListRange = rg
+End Function
+
+'------------------------------------------------------------
+' Find the criteria block - only one made by Ctrl+Shift+R or one whose headers match the list
+'------------------------------------------------------------
+Private Function wtCritRange(ByVal ws As Worksheet, ByVal data As Range) As Range
+    Dim hdr As Range, rg As Range
+    Dim r As Long, lastR As Long
+    Dim bad As String
+
+    Set hdr = wtNamedRange(ws, WT_CRIT_NAME)
+    If Not hdr Is Nothing Then
+        Set hdr = hdr.Rows(1)
+        lastR = hdr.Row
+        For r = hdr.Row + 1 To hdr.Row + 200
+            If Application.CountA(ws.Range(ws.Cells(r, hdr.Column), _
+                                  ws.Cells(r, hdr.Column + hdr.Columns.Count - 1))) = 0 Then Exit For
+            lastR = r
+        Next r
+        Set wtCritRange = ws.Range(hdr.Cells(1, 1), ws.Cells(lastR, hdr.Column + hdr.Columns.Count - 1))
+        Exit Function
+    End If
+
+    ' older files : accept the block below only if every header matches and it is small
+    Set rg = CriteriaBlock(ws, data)
+    If rg Is Nothing Then Exit Function
+    If rg.Rows.Count > 50 Then Exit Function
+    If Application.CountA(rg.Rows(1)) = 0 Then Exit Function
+    If Not CheckHeaders(data, rg, bad) Then Exit Function
+    Set wtCritRange = rg
+End Function
+
+Private Function wtRowsBelowHaveData(ByVal ws As Worksheet, ByVal data As Range, ByVal crit As Range) As Long
+    ' first row within 30 rows below the list that has other values (suspected blank row inside the table)
+    Dim r As Long, c As Long
+    Dim cel As Range
+    For r = data.Row + data.Rows.Count To data.Row + data.Rows.Count + 29
+        If r > ws.Rows.Count Then Exit For
+        For c = data.Column To data.Column + data.Columns.Count - 1
+            Set cel = ws.Cells(r, c)
+            If Len(CStr(cel.Formula)) > 0 Then
+                If crit Is Nothing Then
+                    wtRowsBelowHaveData = r: Exit Function
+                ElseIf Intersect(cel, crit) Is Nothing Then
+                    wtRowsBelowHaveData = r: Exit Function
+                End If
+            End If
+        Next c
+    Next r
+End Function
+
+Private Function wtAskRange(ByVal prompt As String, ByVal title As String, ByVal def As Range) As Range
+    Dim v As Variant
+    On Error Resume Next
+    Set v = Application.InputBox(prompt, title, def.Address(False, False), Type:=8)
+    If Err.Number = 0 Then
+        If TypeName(v) = "Range" Then Set wtAskRange = v
+    End If
+    Err.Clear
+    On Error GoTo 0
+End Function
+
+'------------------------------------------------------------
+'  Set Up Criteria Columns (Ctrl+Shift+R) - v1.2 safe version
+'   - uses the table under the cursor, shows a preview first
+'   - never writes over cells that already have something
+'   - remembers the ranges on the sheet (Ctrl+Shift+F uses them)
+'------------------------------------------------------------
+Public Sub BuildCriteriaBlock()
+    Dim errNo As Long, errDesc As String
+    Dim ws As Worksheet
+    Dim data As Range, oldCrit As Range, target As Range, undoRg As Range
+    Dim how As Long, belowRow As Long
+    Dim pasteRow As Long
+    Dim msg As String
+    Dim ans As VbMsgBoxResult
+    Dim pick As Range
+    Dim title As String
+
+    title = "Criteria Columns"
+    If ActiveWorkbook Is Nothing Then Exit Sub
+    If TypeName(ActiveSheet) <> "Worksheet" Then
+        MsgBox "Please run this on a worksheet.", vbExclamation, title
+        Exit Sub
+    End If
+    Set ws = ActiveSheet
+
+    Set data = wtListRange(ws, how)
+    If data Is Nothing Then
+        MsgBox "No data was found." & vbCrLf & _
+               "Click any cell inside your table and run it again.", vbExclamation, title
+        Exit Sub
+    End If
+    ' even with a remembered range, use the cursor's table if the cursor is in another one
+    If how = 1 And TypeName(Selection) = "Range" Then
+        If Intersect(ActiveCell, data) Is Nothing And Len(CStr(ActiveCell.Formula)) > 0 Then
+            Dim curTbl As Range, critNow As Range
+            Set critNow = wtNamedRange(ws, WT_CRIT_NAME)
+            Set curTbl = SkipNonHeaderRows(ActiveCell.CurrentRegion)
+            If Not curTbl Is Nothing Then
+                If curTbl.Rows.Count >= 2 Then
+                    If critNow Is Nothing Then
+                        Set data = curTbl: how = 2
+                    ElseIf Intersect(curTbl, critNow) Is Nothing Then
+                        Set data = curTbl: how = 2
+                    End If
+                End If
+            End If
+        End If
+    End If
+
+    '--- 1. confirm the list range (preview) ---
+    Do
+        If data.Rows.Count < 2 Then
+            MsgBox "The range needs a header row and data." & vbCrLf & _
+                   "Range : " & data.Address(False, False), vbExclamation, title
+            Exit Sub
+        End If
+        Set oldCrit = wtCritRange(ws, data)
+        belowRow = wtRowsBelowHaveData(ws, data, oldCrit)
+
+        msg = "This range will be used as the advanced filter list." & vbCrLf & vbCrLf & _
+              "  List : " & data.Address(False, False) & "   (" & _
+              Format$(data.Rows.Count - 1, "#,##0") & "rows, " & data.Columns.Count & "columns)" & vbCrLf & _
+              "  Header : " & HeaderList(data) & vbCrLf
+        If belowRow > 0 Then
+            msg = msg & vbCrLf & "! " & belowRow & ": there is more data. If the table has a blank row in it," & vbCrLf & _
+                  "   the whole table is not picked up. Choose [No] to select the range yourself." & vbCrLf
+        End If
+        msg = msg & vbCrLf & "[Yes] use this range   [No] select it myself   [Cancel] stop"
+
+        ans = MsgBox(msg, vbYesNoCancel + IIf(belowRow > 0, vbExclamation + vbDefaultButton2, vbQuestion), title)
+        If ans = vbCancel Then Exit Sub
+        If ans = vbYes Then Exit Do
+
+        Set pick = wtAskRange("Drag over the whole list, from the header row to the last data row.", title, data)
+        If pick Is Nothing Then Exit Sub
+        If pick.Areas.Count > 1 Or pick.Worksheet.Name <> ws.Name Then
+            MsgBox "Please select one block on this sheet.", vbExclamation, title
+            Exit Sub
+        End If
+        Set data = pick
+    Loop
+
+    '--- 2. an existing criteria block ---
+    If Not oldCrit Is Nothing Then
+        If MsgBox("There is already a criteria block. (" & oldCrit.Address(False, False) & ")" & vbCrLf & _
+                  "Clear it and make a new one?" & vbCrLf & vbCrLf & _
+                  "(Only the criteria block is cleared. Nothing else is touched.)", _
+                  vbYesNo + vbQuestion, title) = vbNo Then Exit Sub
+    End If
+
+    '--- 3. where it goes : one blank row below the list, and it must be empty ---
+    pasteRow = data.Row + data.Rows.Count + 1
+    Set target = ws.Range(ws.Cells(pasteRow - 1, data.Column), _
+                          ws.Cells(pasteRow + WT_CRIT_ROWS, data.Column + data.Columns.Count - 1))
+
+    If Not wtIsEmptyRange(target, oldCrit) Then
+        If MsgBox("The space below the list (" & target.Address(False, False) & ") already has values in it." & vbCrLf & _
+                  "To avoid writing over them, it will not be made there." & vbCrLf & vbCrLf & _
+                  "Pick an empty cell (top-left) for the criteria header yourself?", _
+                  vbYesNo + vbExclamation, title) = vbNo Then Exit Sub
+        Set pick = wtAskRange("Click the top-left cell for the criteria header." & vbCrLf & _
+                              "(an empty spot to the right of or below the list)", title, ws.Cells(pasteRow, data.Column))
+        If pick Is Nothing Then Exit Sub
+        Set pick = pick.Cells(1, 1)
+        If pick.Worksheet.Name <> ws.Name Then Exit Sub
+        Set target = ws.Range(pick, pick.Offset(WT_CRIT_ROWS, data.Columns.Count - 1))
+        If Not Intersect(target, data) Is Nothing Then
+            MsgBox "It cannot overlap the list.", vbExclamation, title
+            Exit Sub
+        End If
+        If Not wtIsEmptyRange(target, oldCrit) Then
+            MsgBox "That space (" & target.Address(False, False) & ") is not empty either. Stopping.", vbExclamation, title
+            Exit Sub
+        End If
+        If target.Row <= data.Row + data.Rows.Count - 1 Then
+            If MsgBox("Criteria beside the list rows may be hidden along with filtered rows." & vbCrLf & _
+                      "Make it here anyway?", vbYesNo + vbQuestion, title) = vbNo Then Exit Sub
+        End If
+        Set target = target.Rows(1)
+    Else
+        Set target = ws.Range(ws.Cells(pasteRow, data.Column), _
+                              ws.Cells(pasteRow, data.Column + data.Columns.Count - 1))
+    End If
+
+    On Error GoTo Fail
+
+    '--- 4. keep for undo (the new spot + the old block only) ---
+    Set undoRg = target.Resize(WT_CRIT_ROWS + 1)
+    If Not oldCrit Is Nothing Then Set undoRg = Union(undoRg, oldCrit)
+    If undoRg.Areas.Count > 1 Then
+        Set undoRg = ws.Range(ws.Cells(Application.Min(undoRg.Areas(1).Row, undoRg.Areas(2).Row), _
+                                       Application.Min(undoRg.Areas(1).Column, undoRg.Areas(2).Column)), _
+                              ws.Cells(Application.Max(undoRg.Areas(1).Row + undoRg.Areas(1).Rows.Count - 1, _
+                                                       undoRg.Areas(2).Row + undoRg.Areas(2).Rows.Count - 1), _
+                                       Application.Max(undoRg.Areas(1).Column + undoRg.Areas(1).Columns.Count - 1, _
+                                                       undoRg.Areas(2).Column + undoRg.Areas(2).Columns.Count - 1)))
+        ' cells inside the joined box keep their values; undo restores them as they were
+    End If
+    SaveCriteriaBlock undoRg
+
+    If Not oldCrit Is Nothing Then oldCrit.Clear
+
+    data.Rows(1).Copy
+    target.PasteSpecial xlPasteValues
+    target.PasteSpecial xlPasteFormats
+    Application.CutCopyMode = False
+
+    wtSetName ws, WT_LIST_NAME, data
+    wtSetName ws, WT_CRIT_NAME, target
+
+    On Error Resume Next
+    Application.OnUndo "Undo Criteria Columns", MacroPrefix() & "UndoCriteriaBlock"
+    ws.Cells(target.Row + 1, target.Column).Select
+    Err.Clear
+    On Error GoTo Fail
+
+    Application.StatusBar = "Criteria columns set (" & target.Address(False, False) & _
+                            "  Ctrl+Z 로 되돌리기"
+    ScheduleStatusClear
+    Exit Sub
+
+Fail:
+    errNo = Err.Number
+    errDesc = Err.Description
+    On Error Resume Next
+    Application.CutCopyMode = False
+    Err.Clear
+    On Error GoTo 0
+    MsgBox "Could not set up the criteria columns." & vbCrLf & _
+           "Error " & errNo & ": " & errDesc, vbExclamation, title
+End Sub
+
+'------------------------------------------------------------
+'  Run Advanced Filter (Ctrl+Shift+F) - v1.2
+'------------------------------------------------------------
+Public Sub AdvancedFilter()
+    Dim ws As Worksheet
+    Dim data As Range, crit As Range
+    Dim bad As String
+    Dim n As Long, how As Long
+    Dim title As String
+
+    title = "Advanced Filter"
+    If ActiveWorkbook Is Nothing Then Exit Sub
+    If TypeName(ActiveSheet) <> "Worksheet" Then
+        MsgBox "Please run this on a worksheet.", vbExclamation, title
+        Exit Sub
+    End If
+    Set ws = ActiveSheet
+
+    '--- already filtered : clear it (toggle) ---
+    On Error Resume Next
+    If ws.FilterMode And Not ws.AutoFilterMode Then
+        ws.ShowAllData
+        Err.Clear
+        On Error GoTo 0
+        Application.StatusBar = "Advanced filter cleared. Press again to filter by the criteria."
+        ScheduleStatusClear
+        Exit Sub
+    End If
+    Err.Clear
+    On Error GoTo 0
+
+    Set data = wtListRange(ws, how)
+    If data Is Nothing Then
+        MsgBox "No data was found.", vbExclamation, title
+        Exit Sub
+    End If
+    Set crit = wtCritRange(ws, data)
+
+    '--- no criteria block : make one (with preview) ---
+    If crit Is Nothing Then
+        BuildCriteriaBlock
+        Exit Sub
+    End If
+
+    '--- range not set by Ctrl+Shift+R : confirm once ---
+    If how <> 1 Then
+        If MsgBox("The advanced filter will use these ranges." & vbCrLf & vbCrLf & _
+                  "  List : " & data.Address(False, False) & vbCrLf & _
+                  "  Criteria : " & crit.Address(False, False) & vbCrLf & vbCrLf & _
+                  "If that is right, choose [OK]. If not, [Cancel] and set it again with Ctrl+Shift+R.", _
+                  vbOKCancel + vbQuestion, title) = vbCancel Then Exit Sub
+        wtSetName ws, WT_LIST_NAME, data
+        wtSetName ws, WT_CRIT_NAME, crit.Rows(1)
+    End If
+
+    If crit.Rows.Count < 2 Then
+        On Error Resume Next
+        Application.GoTo ws.Cells(crit.Row + 1, crit.Column), False
+        Err.Clear
+        On Error GoTo 0
+        MsgBox "The criteria block has no values yet." & vbCrLf & _
+               "Type criteria under the header, then run it again.", _
+               vbExclamation, title
+        Exit Sub
+    End If
+
+    If Not CheckHeaders(data, crit, bad) Then
+        MsgBox "Criteria header '" & bad & "' is not in the data header." & vbCrLf & _
+               "Make the name match the data exactly.", vbExclamation, title
+        Exit Sub
+    End If
+
+    On Error GoTo Fail
+    On Error Resume Next
+    ws.ShowAllData
+    Err.Clear
+    On Error GoTo Fail
+
+    data.AdvancedFilter Action:=xlFilterInPlace, CriteriaRange:=crit, Unique:=False
+    n = VisibleRowCount(data)
+
+    Application.StatusBar = "  목록 " & data.Address(False, False) & _
+                            "  criteria " & crit.Address(False, False) & _
+                            "  result " & Format$(n, "#,##0") & "  해제는 Ctrl+Shift+F 한 번 더"
+    ScheduleStatusClear
+    Exit Sub
+
+Fail:
+    MsgBox "Could not apply the advanced filter." & vbCrLf & vbCrLf & _
+           "List: " & data.Address(False, False) & vbCrLf & _
+           "Criteria: " & crit.Address(False, False) & vbCrLf & vbCrLf & _
+           "Error " & Err.Number & ": " & Err.Description, vbExclamation, title
+End Sub
+
+'------------------------------------------------------------
+'  Show Advanced Filter Range (menu)
+'------------------------------------------------------------
+Public Sub ShowAdvancedFilterRange()
+    Dim ws As Worksheet
+    Dim data As Range, crit As Range
+    Dim s As String, bad As String
+    Dim how As Long
+    Dim title As String
+
+    title = "Advanced Filter Range"
+    If ActiveWorkbook Is Nothing Then Exit Sub
+    If TypeName(ActiveSheet) <> "Worksheet" Then
+        MsgBox "Please run this on a worksheet.", vbExclamation, title
+        Exit Sub
+    End If
+    Set ws = ActiveSheet
+
+    Set data = wtListRange(ws, how)
+    If data Is Nothing Then
+        MsgBox "No data block was found.", vbExclamation, title
+        Exit Sub
+    End If
+
+    s = "* List  " & IIf(how = 1, "(remembered)", "(found automatically)") & vbCrLf & _
+        "   Range : " & data.Address(False, False) & vbCrLf & _
+        "   Size : " & Format$(data.Rows.Count, "#,##0") & " × " & data.Columns.Count & vbCrLf & _
+        "   Header : " & HeaderList(data) & vbCrLf & vbCrLf
+
+    Set crit = wtCritRange(ws, data)
+    If crit Is Nothing Then
+        s = s & "* Criteria block  ->  none (make one with Ctrl+Shift+R)"
+    Else
+        s = s & "* Criteria block" & vbCrLf & _
+                "   Range : " & crit.Address(False, False) & vbCrLf & _
+                "   Header : " & HeaderList(crit) & vbCrLf & vbCrLf
+        If crit.Rows.Count < 2 Then
+            s = s & "! No criteria values yet."
+        ElseIf Not CheckHeaders(data, crit, bad) Then
+            s = s & "! Criteria header '" & bad & "' is not in the list header."
+        Else
+            s = s & "OK Ready to filter.  (Ctrl+Shift+F)"
+        End If
+    End If
+    s = s & vbCrLf & vbCrLf & "Choose [Yes] to forget the remembered ranges."
+
+    If MsgBox(s, vbYesNo + vbInformation + vbDefaultButton2, title) = vbYes Then
+        wtDropName ws, WT_LIST_NAME
+        wtDropName ws, WT_CRIT_NAME
+        Application.StatusBar = "Remembered advanced filter ranges cleared."
+        ScheduleStatusClear
+    End If
+End Sub
+
+
+'============================================================
+'  Find by Header (Ctrl+Alt+H)
+'   copy the values to find (Ctrl+C), click inside the table, then run
+'============================================================
+Private Function wtClipText() As String
+    Dim obj As Object
+    On Error GoTo Fail
+    Set obj = CreateObject("new:{1C3B4210-F441-11CE-B9EA-00AA006B1A69}")
+    obj.GetFromClipboard
+    wtClipText = obj.GetText(1)
+    Exit Function
+Fail:
+    wtClipText = ""
+End Function
+
+Private Function wtSplitValues(ByVal s As String) As Variant
+    ' split on new lines, tabs, commas and semicolons; strip quotes and spaces; drop duplicates
+    Dim d As Object, parts As Variant, i As Long, t As String
+    Set d = CreateObject("Scripting.Dictionary")
+    d.CompareMode = 1
+    s = Replace(s, vbCrLf, vbLf)
+    s = Replace(s, vbCr, vbLf)
+    If InStr(s, vbLf) = 0 And InStr(s, vbTab) = 0 Then
+        ' a one-line list is split on commas and semicolons
+        s = Replace(s, ";", vbLf)
+        s = Replace(s, ",", vbLf)
+    End If
+    s = Replace(s, vbTab, vbLf)
+    parts = Split(s, vbLf)
+    For i = LBound(parts) To UBound(parts)
+        t = Trim$(Replace(parts(i), Chr(160), " "))
+        If Len(t) >= 2 Then
+            If (Left$(t, 1) = "'" And Right$(t, 1) = "'") Or (Left$(t, 1) = """" And Right$(t, 1) = """") Then
+                t = Trim$(Mid$(t, 2, Len(t) - 2))
+            End If
+        End If
+        If Len(t) > 0 Then
+            If Not d.Exists(wtNorm(t)) Then d.Add wtNorm(t), t
+        End If
+    Next i
+    If d.Count = 0 Then
+        wtSplitValues = Empty
+    Else
+        wtSplitValues = d.Items
+    End If
+End Function
+
+Private Function wtNorm(ByVal v As Variant) As String
+    ' for comparing : trimmed, case-insensitive, numbers as numbers (00123 = 123)
+    Dim s As String
+    If IsError(v) Then wtNorm = "#ERR": Exit Function
+    s = Trim$(Replace(CStr(v), Chr(160), " "))
+    If Len(s) > 0 And Len(s) < 16 Then
+        If IsNumeric(s) And InStr(s, ",") = 0 Then
+            On Error Resume Next
+            s = CStr(CDbl(s))
+            On Error GoTo 0
+        End If
+    End If
+    wtNorm = LCase$(s)
+End Function
+
+Private Function wtTableAt(ByVal c As Range) As Range
+    Dim lo As Object
+    On Error Resume Next
+    Set lo = c.ListObject
+    Err.Clear
+    On Error GoTo 0
+    If Not lo Is Nothing Then
+        Set wtTableAt = lo.Range
+        Exit Function
+    End If
+    If Len(CStr(c.Formula)) = 0 And Application.CountA(c.CurrentRegion) = 0 Then Exit Function
+    Set wtTableAt = SkipNonHeaderRows(c.CurrentRegion)
+End Function
+
+Public Sub FindByHeader()
+    Dim ws As Worksheet
+    Dim tbl As Range
+    Dim s As String
+    Dim title As String
+
+    title = "Find by Header"
+    If ActiveWorkbook Is Nothing Then Exit Sub
+    If TypeName(ActiveSheet) <> "Worksheet" Then
+        MsgBox "Please run this on a worksheet.", vbExclamation, title
+        Exit Sub
+    End If
+    Set ws = ActiveSheet
+    If TypeName(Selection) <> "Range" Then Exit Sub
+
+    Set tbl = wtTableAt(ActiveCell)
+    If tbl Is Nothing Then
+        MsgBox "Click any cell inside the table to search, then run it.", vbExclamation, title
+        Exit Sub
+    End If
+    If tbl.Rows.Count < 2 Then
+        MsgBox "Run it on a table with a header row and data.", vbExclamation, title
+        Exit Sub
+    End If
+
+    s = wtClipText()
+    wtHfValues = wtSplitValues(s)
+    If IsEmpty(wtHfValues) Then
+        s = InputBox("Type the values to find, separated by commas." & vbCrLf & vbCrLf & _
+                     "Tip: copy the list first (Ctrl+C) and this box is skipped.", title)
+        wtHfValues = wtSplitValues(s)
+        If IsEmpty(wtHfValues) Then Exit Sub
+    End If
+    wtHfCount = UBound(wtHfValues) - LBound(wtHfValues) + 1
+
+    Set wtHfTable = tbl
+    wtHeaderFindMenu
+End Sub
+
+Private Function wtHfMode() As String
+    wtHfMode = ReadSetting("hfMode", "F")     ' F = filter, C = colour
+End Function
+
+Public Sub wtHeaderFindMenu()
+    Dim cb As CommandBar
+    Dim btn As CommandBarButton
+    Dim tbl As Range
+    Dim i As Long, curCol As Long
+    Dim h As String, prev As String
+
+    On Error Resume Next
+    Application.CommandBars(BAR_HDR_FIND).Delete
+    Set tbl = wtHfTable
+    Err.Clear
+    On Error GoTo Fail
+    If tbl Is Nothing Then Exit Sub
+
+    curCol = ActiveCell.Column - tbl.Column + 1
+    If curCol < 1 Or curCol > tbl.Columns.Count Then curCol = 1
+
+    prev = ""
+    For i = LBound(wtHfValues) To Application.Min(UBound(wtHfValues), LBound(wtHfValues) + 3)
+        prev = prev & IIf(Len(prev) > 0, ", ", "") & CStr(wtHfValues(i))
+    Next i
+    If wtHfCount > 4 Then prev = prev & ", ..."
+    If Len(prev) > 60 Then prev = Left$(prev, 57) & "..."
+
+    Set cb = Application.CommandBars.Add(Name:=BAR_HDR_FIND, Position:=msoBarPopup, _
+                                         MenuBar:=False, Temporary:=True)
+    AddMenuTitle cb, "Find by Header  -  values to find : " & wtHfCount & ""
+    AddMenuTitle cb, "     " & prev
+
+    Set btn = cb.Controls.Add(Type:=msoControlButton)
+    btn.Caption = "  Result : " & IIf(wtHfMode() = "F", "show by filter   ->   switch to colour rows", _
+                                                                "colour rows   ->   switch to show by filter")
+    btn.OnAction = MacroPrefix() & "wtHfToggleMode"
+    btn.Style = msoButtonCaption
+    btn.BeginGroup = True
+
+    AddMenuTitle cb, "  Which column should it search?"
+
+    ' the cursor's column comes first
+    wtHfAddHeader cb, tbl, curCol, True
+    For i = 1 To tbl.Columns.Count
+        If i <> curCol Then wtHfAddHeader cb, tbl, i, False
+        If i >= 60 Then Exit For
+    Next i
+
+    cb.ShowPopup
+    Exit Sub
+Fail:
+    MsgBox "Could not show the menu." & vbCrLf & _
+           "Error " & Err.Number & ": " & Err.Description, vbExclamation, "Find by Header"
+End Sub
+
+Private Sub wtHfAddHeader(ByVal cb As CommandBar, ByVal tbl As Range, ByVal i As Long, ByVal first As Boolean)
+    Dim btn As CommandBarButton
+    Dim h As String
+    h = Trim$(CStr(tbl.Cells(1, i).Text))
+    If Len(h) = 0 Then h = "(blank header)"
+    Set btn = cb.Controls.Add(Type:=msoControlButton)
+    btn.Caption = IIf(first, "  > ", "      ") & h & "   [" & Split(tbl.Cells(1, i).Address(True, False), "$")(0) & "]"
+    btn.Parameter = CStr(i)
+    btn.OnAction = MacroPrefix() & "wtHfRun"
+    btn.Style = msoButtonCaption
+    If first Then btn.BeginGroup = True
+End Sub
+
+Public Sub wtHfToggleMode()
+    WriteSetting "hfMode", IIf(wtHfMode() = "F", "C", "F")
+    wtHeaderFindMenu
+End Sub
+
+Public Sub wtHfRun()
+    Dim ws As Worksheet
+    Dim tbl As Range, colRg As Range, rowRg As Range
+    Dim col As Long, r As Long, i As Long
+    Dim want As Object, found As Object, texts As Object
+    Dim v As Variant, k As String
+    Dim hitRows As Long
+    Dim missing As String, nMiss As Long, missList As String
+    Dim crit() As String
+    Dim fr As Range
+    Dim lo As Object
+    Dim msg As String
+    Dim title As String
+    Dim errNo As Long, errDesc As String
+    Dim hits As Range
+
+    title = "Find by Header"
+    On Error Resume Next
+    col = CLng(Application.CommandBars.ActionControl.Parameter)
+    Set tbl = wtHfTable
+    Set ws = tbl.Worksheet
+    Err.Clear
+    On Error GoTo Fail
+    If tbl Is Nothing Or col < 1 Then Exit Sub
+
+    Set want = CreateObject("Scripting.Dictionary"): want.CompareMode = 1
+    Set found = CreateObject("Scripting.Dictionary"): found.CompareMode = 1
+    Set texts = CreateObject("Scripting.Dictionary"): texts.CompareMode = 1
+    For i = LBound(wtHfValues) To UBound(wtHfValues)
+        k = wtNorm(wtHfValues(i))
+        If Not want.Exists(k) Then want.Add k, CStr(wtHfValues(i))
+    Next i
+
+    Set colRg = tbl.Columns(col).Offset(1, 0).Resize(tbl.Rows.Count - 1, 1)
+    v = colRg.Value
+    If Not IsArray(v) Then
+        Dim one(1 To 1, 1 To 1) As Variant
+        one(1, 1) = v
+        v = one
+    End If
+
+    For r = 1 To UBound(v, 1)
+        k = wtNorm(v(r, 1))
+        If want.Exists(k) Then
+            hitRows = hitRows + 1
+            If Not found.Exists(k) Then found.Add k, 1
+            If wtHfMode() = "F" Then
+                If Not texts.Exists(colRg.Cells(r, 1).Text) Then texts.Add colRg.Cells(r, 1).Text, 1
+            Else
+                Set rowRg = tbl.Rows(r + 1)
+                If hits Is Nothing Then Set hits = rowRg Else Set hits = Union(hits, rowRg)
+            End If
+        End If
+    Next r
+
+    For Each v In want.Keys
+        If Not found.Exists(v) Then
+            nMiss = nMiss + 1
+            missList = missList & want(v) & vbCrLf
+            If nMiss <= 8 Then missing = missing & IIf(nMiss > 1, ", ", "") & want(v)
+        End If
+    Next v
+    If nMiss > 8 Then missing = missing & " and " & (nMiss - 8) & " more"
+
+    If hitRows = 0 Then
+        MsgBox "Nothing was found." & vbCrLf & vbCrLf & _
+               "Column : " & tbl.Cells(1, col).Text & vbCrLf & _
+               "Values : " & wtHfCount & "", vbInformation, title
+        Exit Sub
+    End If
+
+    Application.ScreenUpdating = False
+    If wtHfMode() = "F" Then
+        '--- show only those values with AutoFilter ---
+        On Error Resume Next
+        Set lo = tbl.Cells(1, 1).ListObject
+        Err.Clear
+        On Error GoTo Fail
+        If Not lo Is Nothing Then
+            If Not lo.ShowAutoFilter Then lo.ShowAutoFilter = True
+            Set fr = lo.Range
+        Else
+            If ws.AutoFilterMode Then
+                If ws.AutoFilter.Range.Row <> tbl.Row Or ws.AutoFilter.Range.Column <> tbl.Column Then
+                    On Error Resume Next
+                    ws.ShowAllData
+                    Err.Clear
+                    On Error GoTo Fail
+                    ws.AutoFilterMode = False
+                    tbl.AutoFilter
+                End If
+            Else
+                tbl.AutoFilter
+            End If
+            Set fr = ws.AutoFilter.Range
+        End If
+        ReDim crit(0 To texts.Count - 1)
+        i = 0
+        For Each v In texts.Keys
+            crit(i) = CStr(v): i = i + 1
+        Next v
+        fr.AutoFilter Field:=col + tbl.Column - fr.Column, Criteria1:=crit, Operator:=xlFilterValues
+    Else
+        '--- colour the rows (keep old colours for undo) ---
+        wtHfUndoOn = False
+        If hits.Cells.CountLarge <= 200000 Then wtHfSaveColors hits
+        hits.Interior.Color = RGB(255, 235, 156)
+        If wtHfUndoOn Then
+            On Error Resume Next
+            Application.OnUndo "Undo Find by Header colours", MacroPrefix() & "wtHfUndo"
+            Err.Clear
+            On Error GoTo Fail
+        End If
+    End If
+    Application.ScreenUpdating = True
+
+    msg = "Column [" & tbl.Cells(1, col).Text & "] searched." & vbCrLf & vbCrLf & _
+          "  Values : " & wtHfCount & "" & vbCrLf & _
+          "  Found : " & found.Count & "  (" & Format$(hitRows, "#,##0") & " rows)" & vbCrLf & _
+          "  Not found : " & nMiss & ""
+    If nMiss > 0 Then
+        msg = msg & vbCrLf & "     " & missing & vbCrLf & vbCrLf & _
+              "Copy the values that were not found?  (to paste into Notepad or an email)"
+        If MsgBox(msg, vbYesNo + vbInformation, title) = vbYes Then
+            If Not ToClipboard(missList) Then InputBox "Copy this yourself.", title, Replace(missList, vbCrLf, ", ")
+        End If
+    Else
+        Application.StatusBar = Replace(msg, vbCrLf, "  ")
+        ScheduleStatusClear
+        MsgBox msg & vbCrLf & vbCrLf & "All found." & _
+               IIf(wtHfMode() = "F", "  (clear : Ctrl+Shift+A)", "  (Ctrl+Z undoes the colour)"), _
+               vbInformation, title
+    End If
+    Exit Sub
+
+Fail:
+    errNo = Err.Number
+    errDesc = Err.Description
+    Application.ScreenUpdating = True
+    MsgBox "Could not finish the search." & vbCrLf & _
+           "Error " & errNo & ": " & errDesc, vbExclamation, title
+End Sub
+
+Private Sub wtHfSaveColors(ByVal rg As Range)
+    Dim c As Range, i As Long, n As Long
+    Dim vC() As Variant, vI() As Variant
+    On Error GoTo Fail
+    n = rg.Cells.CountLarge
+    ReDim vC(1 To n): ReDim vI(1 To n)
+    i = 0
+    For Each c In rg.Cells
+        i = i + 1
+        vC(i) = c.Interior.Color
+        vI(i) = c.Interior.ColorIndex
+    Next c
+    Set wtHfUndoRg = rg
+    wtHfUndoColor = vC
+    wtHfUndoIdx = vI
+    wtHfUndoOn = True
+    Exit Sub
+Fail:
+    wtHfUndoOn = False
+End Sub
+
+Public Sub wtHfUndo()
+    Dim rg As Range, c As Range, i As Long
+    If Not wtHfUndoOn Then Exit Sub
+    On Error Resume Next
+    Set rg = wtHfUndoRg
+    If rg Is Nothing Then Exit Sub
+    Application.ScreenUpdating = False
+    For Each c In rg.Cells
+        i = i + 1
+        If wtHfUndoIdx(i) = xlColorIndexNone Then
+            c.Interior.ColorIndex = xlColorIndexNone
+        Else
+            c.Interior.Color = wtHfUndoColor(i)
+        End If
+    Next c
+    Application.ScreenUpdating = True
+    wtHfUndoOn = False
+    Err.Clear
+    On Error GoTo 0
+End Sub
+
+
+'============================================================
+'  Make List (Ctrl+Alt+L)  -  'a', 'b', 'c'
+'============================================================
+Private Function wtLsQuote() As String
+    wtLsQuote = ReadSetting("lsQuote", "S")      ' S ' / D " / N
+End Function
+Private Function wtLsSep() As String
+    wtLsSep = ReadSetting("lsSep", "CS")         ' CS ", " / C "," / NL / CN ",<newline>"
+End Function
+Private Function wtLsParen() As Boolean
+    wtLsParen = (ReadSetting("lsParen", "N") = "Y")
+End Function
+Private Function wtLsDedup() As Boolean
+    wtLsDedup = (ReadSetting("lsDedup", "N") = "Y")
+End Function
+
+Private Function wtLsSepText(ByVal code As String) As String
+    Select Case code
+        Case "C": wtLsSepText = ","
+        Case "NL": wtLsSepText = vbCrLf
+        Case "CN": wtLsSepText = "," & vbCrLf
+        Case Else: wtLsSepText = ", "
+    End Select
+End Function
+Private Function wtLsSepName(ByVal code As String) As String
+    Select Case code
+        Case "C": wtLsSepName = "comma , (no space)"
+        Case "NL": wtLsSepName = "new line"
+        Case "CN": wtLsSepName = "comma + new line"
+        Case Else: wtLsSepName = "comma + space , "
+    End Select
+End Function
+Private Function wtLsNextSep(ByVal code As String) As String
+    Select Case code
+        Case "CS": wtLsNextSep = "C"
+        Case "C": wtLsNextSep = "NL"
+        Case "NL": wtLsNextSep = "CN"
+        Case Else: wtLsNextSep = "CS"
+    End Select
+End Function
+Private Function wtLsQuoteName(ByVal code As String) As String
+    Select Case code
+        Case "D": wtLsQuoteName = "double  ""a"""
+        Case "N": wtLsQuoteName = "none  a"
+        Case Else: wtLsQuoteName = "single  'a'  (SQL standard)"
+    End Select
+End Function
+Private Function wtLsNextQuote(ByVal code As String) As String
+    Select Case code
+        Case "S": wtLsNextQuote = "D"
+        Case "D": wtLsNextQuote = "N"
+        Case Else: wtLsNextQuote = "S"
+    End Select
+End Function
+
+Private Function wtLsBuild(ByRef n As Long, ByRef nSkip As Long) As String
+    Dim rg As Range, c As Range
+    Dim d As Object
+    Dim q As String, t As String, s As String, sep As String
+
+    n = 0: nSkip = 0
+    On Error Resume Next
+    Set rg = wtLsRange
+    Err.Clear
+    On Error GoTo 0
+    If rg Is Nothing Then Exit Function
+
+    Select Case wtLsQuote()
+        Case "D": q = """"
+        Case "N": q = ""
+        Case Else: q = "'"
+    End Select
+    sep = wtLsSepText(wtLsSep())
+    Set d = CreateObject("Scripting.Dictionary")
+    d.CompareMode = 0
+
+    For Each c In rg.Cells
+        If c.EntireRow.Hidden Or c.EntireColumn.Hidden Then
+            ' cells hidden by a filter are skipped
+        Else
+            t = Trim$(CStr(c.Text))
+            If Len(t) = 0 Then
+                nSkip = nSkip + 1
+            ElseIf wtLsDedup() And d.Exists(t) Then
+                nSkip = nSkip + 1
+            Else
+                If Not d.Exists(t) Then d.Add t, 1
+                If Len(q) > 0 Then t = q & Replace(t, q, q & q) & q
+                s = s & IIf(n > 0, sep, "") & t
+                n = n + 1
+            End If
+        End If
+    Next c
+    If wtLsParen() Then s = "(" & s & ")"
+    wtLsBuild = s
+End Function
+
+Public Sub MakeList()
+    Dim title As String
+    title = "Make List"
+    If ActiveWorkbook Is Nothing Then Exit Sub
+    If TypeName(Selection) <> "Range" Then
+        MsgBox "Select the cells to turn into a list, then run it.", vbExclamation, title
+        Exit Sub
+    End If
+    If Selection.Cells.CountLarge > 100000 Then
+        MsgBox "The selection is too large. (100,000 cells or fewer)", vbExclamation, title
+        Exit Sub
+    End If
+    If Selection.Cells.CountLarge > 1 Then
+        Set wtLsRange = Selection
+    Else
+        ' one cell picked : take the values running down from it
+        If Len(CStr(ActiveCell.Offset(1, 0).Formula)) > 0 Then
+            Set wtLsRange = Range(ActiveCell, ActiveCell.End(xlDown))
+        Else
+            Set wtLsRange = ActiveCell
+        End If
+    End If
+    wtMakeListMenu
+End Sub
+
+Public Sub wtMakeListMenu()
+    Dim cb As CommandBar
+    Dim btn As CommandBarButton
+    Dim s As String, prev As String
+    Dim n As Long, nSkip As Long
+
+    On Error Resume Next
+    Application.CommandBars(BAR_MAKE_LIST).Delete
+    Err.Clear
+    On Error GoTo Fail
+
+    s = wtLsBuild(n, nSkip)
+    prev = Replace(s, vbCrLf, " ")
+    If Len(prev) > 70 Then prev = Left$(prev, 67) & "..."
+
+    Set cb = Application.CommandBars.Add(Name:=BAR_MAKE_LIST, Position:=msoBarPopup, _
+                                         MenuBar:=False, Temporary:=True)
+    AddMenuTitle cb, "Make List  -  " & n & "items" & IIf(nSkip > 0, "  (blank / duplicate " & nSkip & " skipped)", "")
+    AddMenuTitle cb, "     " & IIf(n = 0, "(no values)", prev)
+
+    Set btn = cb.Controls.Add(Type:=msoControlButton)
+    btn.Caption = "  &C  Copy  (Enter)"
+    btn.OnAction = MacroPrefix() & "wtLsCopy"
+    btn.Style = msoButtonCaption
+    btn.BeginGroup = True
+    btn.Enabled = (n > 0)
+
+    Set btn = cb.Controls.Add(Type:=msoControlButton)
+    btn.Caption = "  &Q  Quotes : " & wtLsQuoteName(wtLsQuote()) & "   ->   " & wtLsQuoteName(wtLsNextQuote(wtLsQuote()))
+    btn.OnAction = MacroPrefix() & "wtLsQuoteNext"
+    btn.Style = msoButtonCaption
+    btn.BeginGroup = True
+
+    Set btn = cb.Controls.Add(Type:=msoControlButton)
+    btn.Caption = "  &S  Separator : " & wtLsSepName(wtLsSep()) & "   ->   " & wtLsSepName(wtLsNextSep(wtLsSep()))
+    btn.OnAction = MacroPrefix() & "wtLsSepNext"
+    btn.Style = msoButtonCaption
+
+    Set btn = cb.Controls.Add(Type:=msoControlButton)
+    btn.Caption = "  &P  Wrap in ( ) : " & IIf(wtLsParen(), "yes  ->  no", "no  ->  yes   (for IN (...))")
+    btn.OnAction = MacroPrefix() & "wtLsParenNext"
+    btn.Style = msoButtonCaption
+
+    Set btn = cb.Controls.Add(Type:=msoControlButton)
+    btn.Caption = "  &D  Remove duplicates : " & IIf(wtLsDedup(), "yes  ->  no", "no  ->  yes")
+    btn.OnAction = MacroPrefix() & "wtLsDedupNext"
+    btn.Style = msoButtonCaption
+
+    cb.ShowPopup
+    Exit Sub
+Fail:
+    MsgBox "Could not show the menu." & vbCrLf & _
+           "Error " & Err.Number & ": " & Err.Description, vbExclamation, "Make List"
+End Sub
+
+Public Sub wtLsQuoteNext()
+    WriteSetting "lsQuote", wtLsNextQuote(wtLsQuote())
+    wtMakeListMenu
+End Sub
+Public Sub wtLsSepNext()
+    WriteSetting "lsSep", wtLsNextSep(wtLsSep())
+    wtMakeListMenu
+End Sub
+Public Sub wtLsParenNext()
+    WriteSetting "lsParen", IIf(wtLsParen(), "N", "Y")
+    wtMakeListMenu
+End Sub
+Public Sub wtLsDedupNext()
+    WriteSetting "lsDedup", IIf(wtLsDedup(), "N", "Y")
+    wtMakeListMenu
+End Sub
+
+Public Sub wtLsCopy()
+    Dim s As String
+    Dim n As Long, nSkip As Long
+    s = wtLsBuild(n, nSkip)
+    If n = 0 Then Exit Sub
+    If ToClipboard(s) Then
+        Application.StatusBar = "List : " & n & " items copied.  Paste with Ctrl+V."
+        ScheduleStatusClear
+    Else
+        InputBox "Automatic copy failed. Copy this yourself (Ctrl+C).", "Make List", Replace(s, vbCrLf, " ")
+    End If
 End Sub
