@@ -211,19 +211,15 @@ Private mUndoOn As Boolean
 Private Const WT_LIST_NAME As String = "WT_AFList"
 Private Const WT_CRIT_NAME As String = "WT_AFCrit"
 Private Const WT_CRIT_ROWS As Long = 3
-Private Const BAR_HDR_FIND As String = "WT_HeaderFindBar"
-Private Const BAR_MAKE_LIST As String = "WT_MakeListBar"
 
-Private wtHfValues As Variant
-Private wtHfCount As Long
-Private wtHfTable As Range
 
 Private wtHfUndoOn As Boolean
 Private wtHfUndoRg As Range
 Private wtHfUndoColor As Variant
 Private wtHfUndoIdx As Variant
+Private wtHfAddedAF As Object
 
-Private wtLsRange As Range
+Public wtLsRange As Range
 
 
 '============================================================
@@ -9780,6 +9776,45 @@ Private Function wtRowsBelowHaveData(ByVal ws As Worksheet, ByVal data As Range,
     Next r
 End Function
 
+Private Function wtShowBox(ByVal rg As Range) As Shape
+    ' show the range with a blue border, like F2 does (only while the prompt is open)
+    Dim shp As Shape
+    On Error Resume Next
+    ActiveWindow.ScrollRow = Application.Max(1, rg.Row - 2)
+    ActiveWindow.ScrollColumn = Application.Max(1, rg.Column - 1)
+    Set shp = rg.Worksheet.Shapes.AddShape(msoShapeRectangle, rg.Left - 1, rg.Top - 1, rg.Width + 2, rg.Height + 2)
+    If Not shp Is Nothing Then
+        shp.Name = "WT_PreviewBox"
+        shp.Fill.Visible = msoFalse
+        shp.Line.ForeColor.RGB = RGB(0, 102, 255)
+        shp.Line.Weight = 2.75
+        shp.Shadow.Visible = msoFalse
+    End If
+    ' repaint before the prompt opens, or the border is not drawn
+    Application.ScreenUpdating = True
+    DoEvents
+    ActiveWindow.SmallScroll Down:=1
+    ActiveWindow.SmallScroll Up:=1
+    DoEvents
+    Err.Clear
+    On Error GoTo 0
+    Set wtShowBox = shp
+End Function
+
+Private Sub wtHideBox(ByRef shp As Shape)
+    On Error Resume Next
+    If Not shp Is Nothing Then
+        shp.Delete
+        DoEvents
+        ActiveWindow.SmallScroll Down:=1
+        ActiveWindow.SmallScroll Up:=1
+        DoEvents
+    End If
+    Set shp = Nothing
+    Err.Clear
+    On Error GoTo 0
+End Sub
+
 Private Function wtAskRange(ByVal prompt As String, ByVal title As String, ByVal def As Range) As Range
     Dim v As Variant
     On Error Resume Next
@@ -9807,6 +9842,7 @@ Public Sub BuildCriteriaBlock()
     Dim ans As VbMsgBoxResult
     Dim pick As Range
     Dim title As String
+    Dim box As Shape
 
     title = "Criteria Columns"
     If ActiveWorkbook Is Nothing Then Exit Sub
@@ -9850,7 +9886,7 @@ Public Sub BuildCriteriaBlock()
         Set oldCrit = wtCritRange(ws, data)
         belowRow = wtRowsBelowHaveData(ws, data, oldCrit)
 
-        msg = "This range will be used as the advanced filter list." & vbCrLf & vbCrLf & _
+        msg = "The range in the blue border will be used as the advanced filter list." & vbCrLf & vbCrLf & _
               "  List : " & data.Address(False, False) & "   (" & _
               Format$(data.Rows.Count - 1, "#,##0") & "rows, " & data.Columns.Count & "columns)" & vbCrLf & _
               "  Header : " & HeaderList(data) & vbCrLf
@@ -9860,7 +9896,9 @@ Public Sub BuildCriteriaBlock()
         End If
         msg = msg & vbCrLf & "[Yes] use this range   [No] select it myself   [Cancel] stop"
 
+        Set box = wtShowBox(data)
         ans = MsgBox(msg, vbYesNoCancel + IIf(belowRow > 0, vbExclamation + vbDefaultButton2, vbQuestion), title)
+        wtHideBox box
         If ans = vbCancel Then Exit Sub
         If ans = vbYes Then Exit Do
 
@@ -9876,9 +9914,15 @@ Public Sub BuildCriteriaBlock()
     '--- 2. an existing criteria block ---
     If Not oldCrit Is Nothing Then
         If MsgBox("There is already a criteria block. (" & oldCrit.Address(False, False) & ")" & vbCrLf & _
-                  "Clear it and make a new one?" & vbCrLf & vbCrLf & _
+                  "Clear it and make a new one?  ([No] keeps the current one)" & vbCrLf & vbCrLf & _
                   "(Only the criteria block is cleared. Nothing else is touched.)", _
-                  vbYesNo + vbQuestion, title) = vbNo Then Exit Sub
+                  vbYesNo + vbQuestion, title) = vbNo Then
+            ' keep the current block and go to its first criteria cell
+            wtSetName ws, WT_LIST_NAME, data
+            wtSetName ws, WT_CRIT_NAME, oldCrit.Rows(1)
+            Application.Goto oldCrit.Cells(2, 1), False
+            Exit Sub
+        End If
     End If
 
     '--- 3. where it goes : one blank row below the list, and it must be empty ---
@@ -9943,12 +9987,12 @@ Public Sub BuildCriteriaBlock()
 
     On Error Resume Next
     Application.OnUndo "Undo Criteria Columns", MacroPrefix() & "UndoCriteriaBlock"
-    ws.Cells(target.Row + 1, target.Column).Select
+    Application.Goto ws.Cells(target.Row + 1, target.Column), False
     Err.Clear
     On Error GoTo Fail
 
     Application.StatusBar = "Criteria columns set (" & target.Address(False, False) & _
-                            "  Ctrl+Z 로 되돌리기"
+                            "). Type your criteria, then press Ctrl+Shift+F.  ·  Ctrl+Z to undo"
     ScheduleStatusClear
     Exit Sub
 
@@ -10009,11 +10053,14 @@ Public Sub AdvancedFilter()
 
     '--- range not set by Ctrl+Shift+R : confirm once ---
     If how <> 1 Then
-        If MsgBox("The advanced filter will use these ranges." & vbCrLf & vbCrLf & _
+        Dim box As Shape
+        Set box = wtShowBox(data)
+        If MsgBox("The advanced filter will use the range in the blue border." & vbCrLf & vbCrLf & _
                   "  List : " & data.Address(False, False) & vbCrLf & _
                   "  Criteria : " & crit.Address(False, False) & vbCrLf & vbCrLf & _
                   "If that is right, choose [OK]. If not, [Cancel] and set it again with Ctrl+Shift+R.", _
-                  vbOKCancel + vbQuestion, title) = vbCancel Then Exit Sub
+                  vbOKCancel + vbQuestion, title) = vbCancel Then wtHideBox box: Exit Sub
+        wtHideBox box
         wtSetName ws, WT_LIST_NAME, data
         wtSetName ws, WT_CRIT_NAME, crit.Rows(1)
     End If
@@ -10044,9 +10091,9 @@ Public Sub AdvancedFilter()
     data.AdvancedFilter Action:=xlFilterInPlace, CriteriaRange:=crit, Unique:=False
     n = VisibleRowCount(data)
 
-    Application.StatusBar = "  목록 " & data.Address(False, False) & _
+    Application.StatusBar = "Advanced filter on  ·  list " & data.Address(False, False) & _
                             "  criteria " & crit.Address(False, False) & _
-                            "  result " & Format$(n, "#,##0") & "  해제는 Ctrl+Shift+F 한 번 더"
+                            "  result " & Format$(n, "#,##0") & " rows  ·  press Ctrl+Shift+F again to clear"
     ScheduleStatusClear
     Exit Sub
 
@@ -10116,7 +10163,7 @@ End Sub
 '  Find by Header (Ctrl+Alt+H)
 '   copy the values to find (Ctrl+C), click inside the table, then run
 '============================================================
-Private Function wtClipText() As String
+Public Function wtClipText() As String
     Dim obj As Object
     On Error GoTo Fail
     Set obj = CreateObject("new:{1C3B4210-F441-11CE-B9EA-00AA006B1A69}")
@@ -10127,7 +10174,7 @@ Fail:
     wtClipText = ""
 End Function
 
-Private Function wtSplitValues(ByVal s As String) As Variant
+Public Function wtSplitValues(ByVal s As String) As Variant
     ' split on new lines, tabs, commas and semicolons; strip quotes and spaces; drop duplicates
     Dim d As Object, parts As Variant, i As Long, t As String
     Set d = CreateObject("Scripting.Dictionary")
@@ -10159,7 +10206,7 @@ Private Function wtSplitValues(ByVal s As String) As Variant
     End If
 End Function
 
-Private Function wtNorm(ByVal v As Variant) As String
+Public Function wtNorm(ByVal v As Variant) As String
     ' for comparing : trimmed, case-insensitive, numbers as numbers (00123 = 123)
     Dim s As String
     If IsError(v) Then wtNorm = "#ERR": Exit Function
@@ -10174,7 +10221,7 @@ Private Function wtNorm(ByVal v As Variant) As String
     wtNorm = LCase$(s)
 End Function
 
-Private Function wtTableAt(ByVal c As Range) As Range
+Public Function wtTableAt(ByVal c As Range) As Range
     Dim lo As Object
     On Error Resume Next
     Set lo = c.ListObject
@@ -10189,9 +10236,10 @@ Private Function wtTableAt(ByVal c As Range) As Range
 End Function
 
 Public Sub FindByHeader()
-    Dim ws As Worksheet
     Dim tbl As Range
-    Dim s As String
+    Dim curCol As Long
+    Dim v As Variant, i As Long
+    Dim txt As String
     Dim title As String
 
     title = "Find by Header"
@@ -10200,7 +10248,6 @@ Public Sub FindByHeader()
         MsgBox "Please run this on a worksheet.", vbExclamation, title
         Exit Sub
     End If
-    Set ws = ActiveSheet
     If TypeName(Selection) <> "Range" Then Exit Sub
 
     Set tbl = wtTableAt(ActiveCell)
@@ -10213,172 +10260,94 @@ Public Sub FindByHeader()
         Exit Sub
     End If
 
-    s = wtClipText()
-    wtHfValues = wtSplitValues(s)
-    If IsEmpty(wtHfValues) Then
-        s = InputBox("Type the values to find, separated by commas." & vbCrLf & vbCrLf & _
-                     "Tip: copy the list first (Ctrl+C) and this box is skipped.", title)
-        wtHfValues = wtSplitValues(s)
-        If IsEmpty(wtHfValues) Then Exit Sub
-    End If
-    wtHfCount = UBound(wtHfValues) - LBound(wtHfValues) + 1
-
-    Set wtHfTable = tbl
-    wtHeaderFindMenu
-End Sub
-
-Private Function wtHfMode() As String
-    wtHfMode = ReadSetting("hfMode", "F")     ' F = filter, C = colour
-End Function
-
-Public Sub wtHeaderFindMenu()
-    Dim cb As CommandBar
-    Dim btn As CommandBarButton
-    Dim tbl As Range
-    Dim i As Long, curCol As Long
-    Dim h As String, prev As String
-
-    On Error Resume Next
-    Application.CommandBars(BAR_HDR_FIND).Delete
-    Set tbl = wtHfTable
-    Err.Clear
-    On Error GoTo Fail
-    If tbl Is Nothing Then Exit Sub
-
     curCol = ActiveCell.Column - tbl.Column + 1
     If curCol < 1 Or curCol > tbl.Columns.Count Then curCol = 1
 
-    prev = ""
-    For i = LBound(wtHfValues) To Application.Min(UBound(wtHfValues), LBound(wtHfValues) + 3)
-        prev = prev & IIf(Len(prev) > 0, ", ", "") & CStr(wtHfValues(i))
-    Next i
-    If wtHfCount > 4 Then prev = prev & ", ..."
-    If Len(prev) > 60 Then prev = Left$(prev, 57) & "..."
+    ' values on the clipboard are put in the box ahead of time
+    v = wtSplitValues(wtClipText())
+    If Not IsEmpty(v) Then
+        If UBound(v) - LBound(v) < 5000 Then
+            For i = LBound(v) To UBound(v)
+                txt = txt & IIf(Len(txt) > 0, vbCrLf, "") & CStr(v(i))
+            Next i
+        End If
+    End If
 
-    Set cb = Application.CommandBars.Add(Name:=BAR_HDR_FIND, Position:=msoBarPopup, _
-                                         MenuBar:=False, Temporary:=True)
-    AddMenuTitle cb, "Find by Header  -  values to find : " & wtHfCount & ""
-    AddMenuTitle cb, "     " & prev
-
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = "  Result : " & IIf(wtHfMode() = "F", "show by filter   ->   switch to colour rows", _
-                                                                "colour rows   ->   switch to show by filter")
-    btn.OnAction = MacroPrefix() & "wtHfToggleMode"
-    btn.Style = msoButtonCaption
-    btn.BeginGroup = True
-
-    AddMenuTitle cb, "  Which column should it search?"
-
-    ' the cursor's column comes first
-    wtHfAddHeader cb, tbl, curCol, True
-    For i = 1 To tbl.Columns.Count
-        If i <> curCol Then wtHfAddHeader cb, tbl, i, False
-        If i >= 60 Then Exit For
-    Next i
-
-    cb.ShowPopup
-    Exit Sub
-Fail:
-    MsgBox "Could not show the menu." & vbCrLf & _
-           "Error " & Err.Number & ": " & Err.Description, vbExclamation, "Find by Header"
-End Sub
-
-Private Sub wtHfAddHeader(ByVal cb As CommandBar, ByVal tbl As Range, ByVal i As Long, ByVal first As Boolean)
-    Dim btn As CommandBarButton
-    Dim h As String
-    h = Trim$(CStr(tbl.Cells(1, i).Text))
-    If Len(h) = 0 Then h = "(blank header)"
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = IIf(first, "  > ", "      ") & h & "   [" & Split(tbl.Cells(1, i).Address(True, False), "$")(0) & "]"
-    btn.Parameter = CStr(i)
-    btn.OnAction = MacroPrefix() & "wtHfRun"
-    btn.Style = msoButtonCaption
-    If first Then btn.BeginGroup = True
-End Sub
-
-Public Sub wtHfToggleMode()
-    WriteSetting "hfMode", IIf(wtHfMode() = "F", "C", "F")
-    wtHeaderFindMenu
-End Sub
-
-Public Sub wtHfRun()
-    Dim ws As Worksheet
-    Dim tbl As Range, colRg As Range, rowRg As Range
-    Dim col As Long, r As Long, i As Long
-    Dim want As Object, found As Object, texts As Object
-    Dim v As Variant, k As String
-    Dim hitRows As Long
-    Dim missing As String, nMiss As Long, missList As String
-    Dim crit() As String
-    Dim fr As Range
-    Dim lo As Object
-    Dim msg As String
-    Dim title As String
-    Dim errNo As Long, errDesc As String
-    Dim hits As Range
-
-    title = "Find by Header"
     On Error Resume Next
-    col = CLng(Application.CommandBars.ActionControl.Parameter)
-    Set tbl = wtHfTable
-    Set ws = tbl.Worksheet
+    Unload frmWtHeader
     Err.Clear
-    On Error GoTo Fail
-    If tbl Is Nothing Or col < 1 Then Exit Sub
+    On Error GoTo 0
+    frmWtHeader.Setup tbl, curCol, txt
+    frmWtHeader.Show vbModeless
+End Sub
+
+Public Function wtHfMode() As String
+    wtHfMode = ReadSetting("hfMode", "F")     ' F = filter, C = colour
+End Function
+
+Public Sub wtHfSetMode(ByVal m As String)
+    WriteSetting "hfMode", m
+End Sub
+
+'------------------------------------------------------------
+' the search itself - called from the window (frmWtHeader)
+'   returns : values found, rows, list of values not found
+'------------------------------------------------------------
+Public Function wtHfSearch(ByVal tbl As Range, ByVal col As Long, ByVal vals As Variant, ByVal mode As String, _
+                           ByRef nFound As Long, ByRef hitRows As Long, _
+                           ByRef missList As String, ByRef nMiss As Long) As Boolean
+    Dim ws As Worksheet
+    Dim colRg As Range, hits As Range, fr As Range
+    Dim want As Object, found As Object, texts As Object
+    Dim v As Variant, k As Variant, r As Long, i As Long
+    Dim crit() As String
+    Dim lo As Object
+    Dim one(1 To 1, 1 To 1) As Variant
+
+    nFound = 0: hitRows = 0: missList = "": nMiss = 0
+    Set ws = tbl.Worksheet
 
     Set want = CreateObject("Scripting.Dictionary"): want.CompareMode = 1
     Set found = CreateObject("Scripting.Dictionary"): found.CompareMode = 1
     Set texts = CreateObject("Scripting.Dictionary"): texts.CompareMode = 1
-    For i = LBound(wtHfValues) To UBound(wtHfValues)
-        k = wtNorm(wtHfValues(i))
-        If Not want.Exists(k) Then want.Add k, CStr(wtHfValues(i))
+    For i = LBound(vals) To UBound(vals)
+        k = wtNorm(vals(i))
+        If Not want.Exists(k) Then want.Add k, CStr(vals(i))
     Next i
 
     Set colRg = tbl.Columns(col).Offset(1, 0).Resize(tbl.Rows.Count - 1, 1)
     v = colRg.Value
-    If Not IsArray(v) Then
-        Dim one(1 To 1, 1 To 1) As Variant
-        one(1, 1) = v
-        v = one
-    End If
+    If Not IsArray(v) Then one(1, 1) = v: v = one
 
     For r = 1 To UBound(v, 1)
         k = wtNorm(v(r, 1))
         If want.Exists(k) Then
             hitRows = hitRows + 1
             If Not found.Exists(k) Then found.Add k, 1
-            If wtHfMode() = "F" Then
+            If mode = "F" Then
                 If Not texts.Exists(colRg.Cells(r, 1).Text) Then texts.Add colRg.Cells(r, 1).Text, 1
             Else
-                Set rowRg = tbl.Rows(r + 1)
-                If hits Is Nothing Then Set hits = rowRg Else Set hits = Union(hits, rowRg)
+                If hits Is Nothing Then Set hits = tbl.Rows(r + 1) Else Set hits = Union(hits, tbl.Rows(r + 1))
             End If
         End If
     Next r
 
-    For Each v In want.Keys
-        If Not found.Exists(v) Then
+    nFound = found.Count
+    For Each k In want.Keys
+        If Not found.Exists(k) Then
             nMiss = nMiss + 1
-            missList = missList & want(v) & vbCrLf
-            If nMiss <= 8 Then missing = missing & IIf(nMiss > 1, ", ", "") & want(v)
+            missList = missList & want(k) & vbCrLf
         End If
-    Next v
-    If nMiss > 8 Then missing = missing & " and " & (nMiss - 8) & " more"
+    Next k
 
-    If hitRows = 0 Then
-        MsgBox "Nothing was found." & vbCrLf & vbCrLf & _
-               "Column : " & tbl.Cells(1, col).Text & vbCrLf & _
-               "Values : " & wtHfCount & "", vbInformation, title
-        Exit Sub
-    End If
+    If hitRows = 0 Then wtHfSearch = True: Exit Function
 
     Application.ScreenUpdating = False
-    If wtHfMode() = "F" Then
-        '--- show only those values with AutoFilter ---
+    If mode = "F" Then
         On Error Resume Next
         Set lo = tbl.Cells(1, 1).ListObject
         Err.Clear
-        On Error GoTo Fail
+        On Error GoTo 0
         If Not lo Is Nothing Then
             If Not lo.ShowAutoFilter Then lo.ShowAutoFilter = True
             Set fr = lo.Range
@@ -10388,23 +10357,23 @@ Public Sub wtHfRun()
                     On Error Resume Next
                     ws.ShowAllData
                     Err.Clear
-                    On Error GoTo Fail
+                    On Error GoTo 0
                     ws.AutoFilterMode = False
                     tbl.AutoFilter
                 End If
             Else
                 tbl.AutoFilter
+                Set wtHfAddedAF = ws
             End If
             Set fr = ws.AutoFilter.Range
         End If
         ReDim crit(0 To texts.Count - 1)
         i = 0
-        For Each v In texts.Keys
-            crit(i) = CStr(v): i = i + 1
-        Next v
+        For Each k In texts.Keys
+            crit(i) = CStr(k): i = i + 1
+        Next k
         fr.AutoFilter Field:=col + tbl.Column - fr.Column, Criteria1:=crit, Operator:=xlFilterValues
     Else
-        '--- colour the rows (keep old colours for undo) ---
         wtHfUndoOn = False
         If hits.Cells.CountLarge <= 200000 Then wtHfSaveColors hits
         hits.Interior.Color = RGB(255, 235, 156)
@@ -10412,37 +10381,55 @@ Public Sub wtHfRun()
             On Error Resume Next
             Application.OnUndo "Undo Find by Header colours", MacroPrefix() & "wtHfUndo"
             Err.Clear
-            On Error GoTo Fail
+            On Error GoTo 0
         End If
     End If
     Application.ScreenUpdating = True
+    wtHfSearch = True
+End Function
 
-    msg = "Column [" & tbl.Cells(1, col).Text & "] searched." & vbCrLf & vbCrLf & _
-          "  Values : " & wtHfCount & "" & vbCrLf & _
-          "  Found : " & found.Count & "  (" & Format$(hitRows, "#,##0") & " rows)" & vbCrLf & _
-          "  Not found : " & nMiss & ""
-    If nMiss > 0 Then
-        msg = msg & vbCrLf & "     " & missing & vbCrLf & vbCrLf & _
-              "Copy the values that were not found?  (to paste into Notepad or an email)"
-        If MsgBox(msg, vbYesNo + vbInformation, title) = vbYes Then
-            If Not ToClipboard(missList) Then InputBox "Copy this yourself.", title, Replace(missList, vbCrLf, ", ")
-        End If
-    Else
-        Application.StatusBar = Replace(msg, vbCrLf, "  ")
-        ScheduleStatusClear
-        MsgBox msg & vbCrLf & vbCrLf & "All found." & _
-               IIf(wtHfMode() = "F", "  (clear : Ctrl+Shift+A)", "  (Ctrl+Z undoes the colour)"), _
-               vbInformation, title
+Public Sub wtHfClearFilter(ByVal tbl As Range)
+    Dim lo As Object
+    On Error Resume Next
+    Set lo = tbl.Cells(1, 1).ListObject
+    If Not lo Is Nothing Then
+        lo.AutoFilter.ShowAllData
+    ElseIf tbl.Worksheet Is wtHfAddedAF Then
+        ' The tool turned the filter on, so turn it off completely
+        tbl.Worksheet.AutoFilterMode = False
+        Set wtHfAddedAF = Nothing
+    ElseIf tbl.Worksheet.FilterMode Then
+        tbl.Worksheet.ShowAllData
     End If
-    Exit Sub
-
-Fail:
-    errNo = Err.Number
-    errDesc = Err.Description
-    Application.ScreenUpdating = True
-    MsgBox "Could not finish the search." & vbCrLf & _
-           "Error " & errNo & ": " & errDesc, vbExclamation, title
+    Err.Clear
+    On Error GoTo 0
 End Sub
+
+Public Function wtCopyText(ByVal s As String, Optional ByVal tb As Object = Nothing) As Boolean
+    ' Copy through a text box on the window first (avoids a Windows clipboard bug), then the old way
+    If Not tb Is Nothing Then
+        If wtCopyViaBox(tb, s) Then wtCopyText = True: Exit Function
+    End If
+    wtCopyText = ToClipboard(s)
+End Function
+
+Public Function wtCopyViaBox(ByVal tb As Object, ByVal s As String) As Boolean
+    Dim old As String
+    On Error GoTo Fail
+    old = tb.Text
+    tb.Text = s
+    tb.SetFocus
+    tb.SelStart = 0
+    tb.SelLength = Len(tb.Text)
+    tb.Copy
+    tb.Text = old
+    wtCopyViaBox = True
+    Exit Function
+Fail:
+    On Error Resume Next
+    tb.Text = old
+    wtCopyViaBox = False
+End Function
 
 Private Sub wtHfSaveColors(ByVal rg As Range)
     Dim c As Range, i As Long, n As Long
@@ -10490,16 +10477,16 @@ End Sub
 '============================================================
 '  Make List (Ctrl+Alt+L)  -  'a', 'b', 'c'
 '============================================================
-Private Function wtLsQuote() As String
+Public Function wtLsQuote() As String
     wtLsQuote = ReadSetting("lsQuote", "S")      ' S ' / D " / N
 End Function
-Private Function wtLsSep() As String
+Public Function wtLsSep() As String
     wtLsSep = ReadSetting("lsSep", "CS")         ' CS ", " / C "," / NL / CN ",<newline>"
 End Function
-Private Function wtLsParen() As Boolean
+Public Function wtLsParen() As Boolean
     wtLsParen = (ReadSetting("lsParen", "N") = "Y")
 End Function
-Private Function wtLsDedup() As Boolean
+Public Function wtLsDedup() As Boolean
     wtLsDedup = (ReadSetting("lsDedup", "N") = "Y")
 End Function
 
@@ -10542,7 +10529,7 @@ Private Function wtLsNextQuote(ByVal code As String) As String
     End Select
 End Function
 
-Private Function wtLsBuild(ByRef n As Long, ByRef nSkip As Long) As String
+Public Function wtLsBuild(ByRef n As Long, ByRef nSkip As Long) As String
     Dim rg As Range, c As Range
     Dim d As Object
     Dim q As String, t As String, s As String, sep As String
@@ -10606,90 +10593,41 @@ Public Sub MakeList()
             Set wtLsRange = ActiveCell
         End If
     End If
-    wtMakeListMenu
+    frmWtList.Show vbModal
 End Sub
 
-Public Sub wtMakeListMenu()
-    Dim cb As CommandBar
-    Dim btn As CommandBarButton
-    Dim s As String, prev As String
-    Dim n As Long, nSkip As Long
+Public Function wtLsGet(ByVal key As String) As String
+    Select Case key
+        Case "q": wtLsGet = wtLsQuote()
+        Case "s": wtLsGet = wtLsSep()
+        Case "p": wtLsGet = IIf(wtLsParen(), "Y", "N")
+        Case "d": wtLsGet = IIf(wtLsDedup(), "Y", "N")
+    End Select
+End Function
 
-    On Error Resume Next
-    Application.CommandBars(BAR_MAKE_LIST).Delete
-    Err.Clear
-    On Error GoTo Fail
-
-    s = wtLsBuild(n, nSkip)
-    prev = Replace(s, vbCrLf, " ")
-    If Len(prev) > 70 Then prev = Left$(prev, 67) & "..."
-
-    Set cb = Application.CommandBars.Add(Name:=BAR_MAKE_LIST, Position:=msoBarPopup, _
-                                         MenuBar:=False, Temporary:=True)
-    AddMenuTitle cb, "Make List  -  " & n & "items" & IIf(nSkip > 0, "  (blank / duplicate " & nSkip & " skipped)", "")
-    AddMenuTitle cb, "     " & IIf(n = 0, "(no values)", prev)
-
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = "  &C  Copy  (Enter)"
-    btn.OnAction = MacroPrefix() & "wtLsCopy"
-    btn.Style = msoButtonCaption
-    btn.BeginGroup = True
-    btn.Enabled = (n > 0)
-
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = "  &Q  Quotes : " & wtLsQuoteName(wtLsQuote()) & "   ->   " & wtLsQuoteName(wtLsNextQuote(wtLsQuote()))
-    btn.OnAction = MacroPrefix() & "wtLsQuoteNext"
-    btn.Style = msoButtonCaption
-    btn.BeginGroup = True
-
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = "  &S  Separator : " & wtLsSepName(wtLsSep()) & "   ->   " & wtLsSepName(wtLsNextSep(wtLsSep()))
-    btn.OnAction = MacroPrefix() & "wtLsSepNext"
-    btn.Style = msoButtonCaption
-
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = "  &P  Wrap in ( ) : " & IIf(wtLsParen(), "yes  ->  no", "no  ->  yes   (for IN (...))")
-    btn.OnAction = MacroPrefix() & "wtLsParenNext"
-    btn.Style = msoButtonCaption
-
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = "  &D  Remove duplicates : " & IIf(wtLsDedup(), "yes  ->  no", "no  ->  yes")
-    btn.OnAction = MacroPrefix() & "wtLsDedupNext"
-    btn.Style = msoButtonCaption
-
-    cb.ShowPopup
-    Exit Sub
-Fail:
-    MsgBox "Could not show the menu." & vbCrLf & _
-           "Error " & Err.Number & ": " & Err.Description, vbExclamation, "Make List"
+Public Sub wtLsSet(ByVal key As String, ByVal v As String)
+    Select Case key
+        Case "q": WriteSetting "lsQuote", v
+        Case "s": WriteSetting "lsSep", v
+        Case "p": WriteSetting "lsParen", v
+        Case "d": WriteSetting "lsDedup", v
+    End Select
 End Sub
 
-Public Sub wtLsQuoteNext()
-    WriteSetting "lsQuote", wtLsNextQuote(wtLsQuote())
-    wtMakeListMenu
-End Sub
-Public Sub wtLsSepNext()
-    WriteSetting "lsSep", wtLsNextSep(wtLsSep())
-    wtMakeListMenu
-End Sub
-Public Sub wtLsParenNext()
-    WriteSetting "lsParen", IIf(wtLsParen(), "N", "Y")
-    wtMakeListMenu
-End Sub
-Public Sub wtLsDedupNext()
-    WriteSetting "lsDedup", IIf(wtLsDedup(), "N", "Y")
-    wtMakeListMenu
-End Sub
+Public Function wtLsPreview(ByRef n As Long, ByRef nSkip As Long) As String
+    wtLsPreview = wtLsBuild(n, nSkip)
+End Function
 
-Public Sub wtLsCopy()
+Public Function wtLsCopy(Optional ByVal tb As Object = Nothing) As Boolean
     Dim s As String
     Dim n As Long, nSkip As Long
     s = wtLsBuild(n, nSkip)
-    If n = 0 Then Exit Sub
-    If ToClipboard(s) Then
+    If n = 0 Then Exit Function
+    If wtCopyText(s, tb) Then
         Application.StatusBar = "List : " & n & " items copied.  Paste with Ctrl+V."
         ScheduleStatusClear
+        wtLsCopy = True
     Else
         InputBox "Automatic copy failed. Copy this yourself (Ctrl+C).", "Make List", Replace(s, vbCrLf, " ")
     End If
-End Sub
+End Function

@@ -152,10 +152,13 @@ Excel 2016+ 에서 자주 쓰는 작업 **41가지**를 단축키 하나로 실�
 oditso-excel/
 ├─ src/        VBA 소스 (CP949 인코딩 — UTF-8로 변환 금지)
 │   ├─ mod업무도구.bas          PERSONAL.XLSB 본체
+│   ├─ frmWtHeader.frm/.frx     머리글로 찾기 창 (Ctrl+Alt+H)
+│   ├─ frmWtList.frm/.frx       목록 만들기 창 (Ctrl+Alt+L)
 │   ├─ ThisWorkbook_코드.txt    ThisWorkbook 에 붙여넣는 코드
 │   ├─ modInstall.bas           설치파일.xlsm 안의 설치 로직
 │   └─ en/                      영문판
 │       ├─ mod_WorkTools.bas        본체
+│       ├─ frmWtHeader / frmWtList  창 2개 (.frm + .frx)
 │       ├─ ThisWorkbook_code.txt    ThisWorkbook 에 붙여넣는 코드
 │       ├─ modInstall.bas           설치 로직
 │       └─ INSTALL.txt              영문 설치 안내

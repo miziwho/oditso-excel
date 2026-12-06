@@ -211,19 +211,15 @@ Private mUndoOn As Boolean
 Private Const WT_LIST_NAME As String = "WT_AFList"
 Private Const WT_CRIT_NAME As String = "WT_AFCrit"
 Private Const WT_CRIT_ROWS As Long = 3
-Private Const BAR_HDR_FIND As String = "WT_HeaderFindBar"
-Private Const BAR_MAKE_LIST As String = "WT_MakeListBar"
 
-Private wtHfValues As Variant
-Private wtHfCount As Long
-Private wtHfTable As Range
 
 Private wtHfUndoOn As Boolean
 Private wtHfUndoRg As Range
 Private wtHfUndoColor As Variant
 Private wtHfUndoIdx As Variant
+Private wtHfAddedAF As Object
 
-Private wtLsRange As Range
+Public wtLsRange As Range
 
 
 '============================================================
@@ -9719,6 +9715,45 @@ Private Function wtRowsBelowHaveData(ByVal ws As Worksheet, ByVal data As Range,
     Next r
 End Function
 
+Private Function wtShowBox(ByVal rg As Range) As Shape
+    ' F2 처럼 범위를 파란 테두리로 보여 준다 (확인창이 떠 있는 동안만)
+    Dim shp As Shape
+    On Error Resume Next
+    ActiveWindow.ScrollRow = Application.Max(1, rg.Row - 2)
+    ActiveWindow.ScrollColumn = Application.Max(1, rg.Column - 1)
+    Set shp = rg.Worksheet.Shapes.AddShape(msoShapeRectangle, rg.Left - 1, rg.Top - 1, rg.Width + 2, rg.Height + 2)
+    If Not shp Is Nothing Then
+        shp.Name = "WT_PreviewBox"
+        shp.Fill.Visible = msoFalse
+        shp.Line.ForeColor.RGB = RGB(0, 102, 255)
+        shp.Line.Weight = 2.75
+        shp.Shadow.Visible = msoFalse
+    End If
+    ' 확인창이 뜨기 전에 화면을 다시 그려야 테두리가 보인다
+    Application.ScreenUpdating = True
+    DoEvents
+    ActiveWindow.SmallScroll Down:=1
+    ActiveWindow.SmallScroll Up:=1
+    DoEvents
+    Err.Clear
+    On Error GoTo 0
+    Set wtShowBox = shp
+End Function
+
+Private Sub wtHideBox(ByRef shp As Shape)
+    On Error Resume Next
+    If Not shp Is Nothing Then
+        shp.Delete
+        DoEvents
+        ActiveWindow.SmallScroll Down:=1
+        ActiveWindow.SmallScroll Up:=1
+        DoEvents
+    End If
+    Set shp = Nothing
+    Err.Clear
+    On Error GoTo 0
+End Sub
+
 Private Function wtAskRange(ByVal prompt As String, ByVal title As String, ByVal def As Range) As Range
     Dim v As Variant
     On Error Resume Next
@@ -9746,6 +9781,7 @@ Public Sub 조건블록만들기()
     Dim ans As VbMsgBoxResult
     Dim pick As Range
     Dim title As String
+    Dim box As Shape
 
     title = "조건 열 세팅"
     If ActiveWorkbook Is Nothing Then Exit Sub
@@ -9789,7 +9825,7 @@ Public Sub 조건블록만들기()
         Set oldCrit = wtCritRange(ws, data)
         belowRow = wtRowsBelowHaveData(ws, data, oldCrit)
 
-        msg = "아래 범위를 고급필터 목록으로 씁니다." & vbCrLf & vbCrLf & _
+        msg = "파란 테두리 범위를 고급필터 목록으로 씁니다." & vbCrLf & vbCrLf & _
               "  목록 : " & data.Address(False, False) & "   (" & _
               Format$(data.Rows.Count - 1, "#,##0") & "행, " & data.Columns.Count & "열)" & vbCrLf & _
               "  머리글 : " & 머리글목록(data) & vbCrLf
@@ -9799,7 +9835,9 @@ Public Sub 조건블록만들기()
         End If
         msg = msg & vbCrLf & "[예] 이 범위로 진행   [아니오] 범위 직접 선택   [취소] 그만두기"
 
+        Set box = wtShowBox(data)
         ans = MsgBox(msg, vbYesNoCancel + IIf(belowRow > 0, vbExclamation + vbDefaultButton2, vbQuestion), title)
+        wtHideBox box
         If ans = vbCancel Then Exit Sub
         If ans = vbYes Then Exit Do
 
@@ -9815,9 +9853,15 @@ Public Sub 조건블록만들기()
     '--- 2. 이미 조건 블록이 있으면 ---
     If Not oldCrit Is Nothing Then
         If MsgBox("이미 조건 열이 있습니다. (" & oldCrit.Address(False, False) & ")" & vbCrLf & _
-                  "지우고 새로 만들까요?" & vbCrLf & vbCrLf & _
+                  "지우고 새로 만들까요?  ([아니오] 지금 조건 열을 그대로 씀)" & vbCrLf & vbCrLf & _
                   "(조건 블록만 지웁니다. 다른 칸은 건드리지 않습니다.)", _
-                  vbYesNo + vbQuestion, title) = vbNo Then Exit Sub
+                  vbYesNo + vbQuestion, title) = vbNo Then
+            ' 기존 조건 열을 그대로 쓰고, 조건 입력 칸으로 이동
+            wtSetName ws, WT_LIST_NAME, data
+            wtSetName ws, WT_CRIT_NAME, oldCrit.Rows(1)
+            Application.Goto oldCrit.Cells(2, 1), False
+            Exit Sub
+        End If
     End If
 
     '--- 3. 붙일 자리 : 목록 끝 + 빈 줄 하나 아래, 비어 있어야 함 ---
@@ -9882,12 +9926,12 @@ Public Sub 조건블록만들기()
 
     On Error Resume Next
     Application.OnUndo "조건 열 세팅 취소", 접두어() & "조건열되돌리기"
-    ws.Cells(target.Row + 1, target.Column).Select
+    Application.Goto ws.Cells(target.Row + 1, target.Column), False
     Err.Clear
     On Error GoTo Fail
 
     Application.StatusBar = "조건 열을 세팅했습니다 (" & target.Address(False, False) & _
-                            "). 조건을 입력한 뒤 Ctrl+Shift+F 를 누르세요.  "
+                            "). 조건을 입력한 뒤 Ctrl+Shift+F 를 누르세요.  ·  Ctrl+Z 로 되돌리기"
     상태표시줄예약
     Exit Sub
 
@@ -9948,11 +9992,14 @@ Public Sub 고급필터()
 
     '--- R 로 정하지 않은 범위면 한 번 확인 ---
     If how <> 1 Then
-        If MsgBox("아래 범위로 고급필터를 겁니다." & vbCrLf & vbCrLf & _
+        Dim box As Shape
+        Set box = wtShowBox(data)
+        If MsgBox("파란 테두리 범위로 고급필터를 겁니다." & vbCrLf & vbCrLf & _
                   "  목록 : " & data.Address(False, False) & vbCrLf & _
                   "  조건 : " & crit.Address(False, False) & vbCrLf & vbCrLf & _
                   "맞으면 [확인]. 범위가 다르면 [취소] 후 Ctrl+Shift+R 로 다시 정해주세요.", _
-                  vbOKCancel + vbQuestion, title) = vbCancel Then Exit Sub
+                  vbOKCancel + vbQuestion, title) = vbCancel Then wtHideBox box: Exit Sub
+        wtHideBox box
         wtSetName ws, WT_LIST_NAME, data
         wtSetName ws, WT_CRIT_NAME, crit.Rows(1)
     End If
@@ -9983,9 +10030,9 @@ Public Sub 고급필터()
     data.AdvancedFilter Action:=xlFilterInPlace, CriteriaRange:=crit, Unique:=False
     n = 표시된행수(data)
 
-    Application.StatusBar = "고급필터 적용  " & data.Address(False, False) & _
+    Application.StatusBar = "고급필터 적용  ·  목록 " & data.Address(False, False) & _
                             "  조건 " & crit.Address(False, False) & _
-                            "  결과 " & Format$(n, "#,##0") & "건  "
+                            "  결과 " & Format$(n, "#,##0") & "건  ·  해제는 Ctrl+Shift+F 한 번 더"
     상태표시줄예약
     Exit Sub
 
@@ -10055,7 +10102,7 @@ End Sub
 '  머리글로 찾기 (Ctrl+Alt+H)
 '   찾을 값들을 복사(Ctrl+C)해 두고, 표 안을 클릭한 뒤 실행
 '============================================================
-Private Function wtClipText() As String
+Public Function wtClipText() As String
     Dim obj As Object
     On Error GoTo Fail
     Set obj = CreateObject("new:{1C3B4210-F441-11CE-B9EA-00AA006B1A69}")
@@ -10066,7 +10113,7 @@ Fail:
     wtClipText = ""
 End Function
 
-Private Function wtSplitValues(ByVal s As String) As Variant
+Public Function wtSplitValues(ByVal s As String) As Variant
     ' 줄바꿈 · 탭 · 쉼표 · 세미콜론으로 나누고, 따옴표와 앞뒤 공백 제거, 중복 제거
     Dim d As Object, parts As Variant, i As Long, t As String
     Set d = CreateObject("Scripting.Dictionary")
@@ -10098,7 +10145,7 @@ Private Function wtSplitValues(ByVal s As String) As Variant
     End If
 End Function
 
-Private Function wtNorm(ByVal v As Variant) As String
+Public Function wtNorm(ByVal v As Variant) As String
     ' 비교용 : 공백 제거, 대소문자 무시, 숫자는 숫자끼리 (00123 = 123)
     Dim s As String
     If IsError(v) Then wtNorm = "#ERR": Exit Function
@@ -10113,7 +10160,7 @@ Private Function wtNorm(ByVal v As Variant) As String
     wtNorm = LCase$(s)
 End Function
 
-Private Function wtTableAt(ByVal c As Range) As Range
+Public Function wtTableAt(ByVal c As Range) As Range
     Dim lo As Object
     On Error Resume Next
     Set lo = c.ListObject
@@ -10128,9 +10175,10 @@ Private Function wtTableAt(ByVal c As Range) As Range
 End Function
 
 Public Sub 머리글로찾기()
-    Dim ws As Worksheet
     Dim tbl As Range
-    Dim s As String
+    Dim curCol As Long
+    Dim v As Variant, i As Long
+    Dim txt As String
     Dim title As String
 
     title = "머리글로 찾기"
@@ -10139,7 +10187,6 @@ Public Sub 머리글로찾기()
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, title
         Exit Sub
     End If
-    Set ws = ActiveSheet
     If TypeName(Selection) <> "Range" Then Exit Sub
 
     Set tbl = wtTableAt(ActiveCell)
@@ -10152,172 +10199,94 @@ Public Sub 머리글로찾기()
         Exit Sub
     End If
 
-    s = wtClipText()
-    wtHfValues = wtSplitValues(s)
-    If IsEmpty(wtHfValues) Then
-        s = InputBox("찾을 값을 쉼표(,)로 구분해 넣으세요." & vbCrLf & vbCrLf & _
-                     "팁: 값 목록을 미리 복사(Ctrl+C)해 두면 이 창 없이 바로 씁니다.", title)
-        wtHfValues = wtSplitValues(s)
-        If IsEmpty(wtHfValues) Then Exit Sub
-    End If
-    wtHfCount = UBound(wtHfValues) - LBound(wtHfValues) + 1
-
-    Set wtHfTable = tbl
-    wtHeaderFindMenu
-End Sub
-
-Private Function wtHfMode() As String
-    wtHfMode = 설정읽기("hfMode", "F")     ' F = 필터, C = 색칠
-End Function
-
-Public Sub wtHeaderFindMenu()
-    Dim cb As CommandBar
-    Dim btn As CommandBarButton
-    Dim tbl As Range
-    Dim i As Long, curCol As Long
-    Dim h As String, prev As String
-
-    On Error Resume Next
-    Application.CommandBars(BAR_HDR_FIND).Delete
-    Set tbl = wtHfTable
-    Err.Clear
-    On Error GoTo Fail
-    If tbl Is Nothing Then Exit Sub
-
     curCol = ActiveCell.Column - tbl.Column + 1
     If curCol < 1 Or curCol > tbl.Columns.Count Then curCol = 1
 
-    prev = ""
-    For i = LBound(wtHfValues) To Application.Min(UBound(wtHfValues), LBound(wtHfValues) + 3)
-        prev = prev & IIf(Len(prev) > 0, ", ", "") & CStr(wtHfValues(i))
-    Next i
-    If wtHfCount > 4 Then prev = prev & ", ..."
-    If Len(prev) > 60 Then prev = Left$(prev, 57) & "..."
+    ' 복사해 둔 값이 있으면 오른쪽 칸에 미리 넣어 둔다
+    v = wtSplitValues(wtClipText())
+    If Not IsEmpty(v) Then
+        If UBound(v) - LBound(v) < 5000 Then
+            For i = LBound(v) To UBound(v)
+                txt = txt & IIf(Len(txt) > 0, vbCrLf, "") & CStr(v(i))
+            Next i
+        End If
+    End If
 
-    Set cb = Application.CommandBars.Add(Name:=BAR_HDR_FIND, Position:=msoBarPopup, _
-                                         MenuBar:=False, Temporary:=True)
-    메뉴제목 cb, "머리글로 찾기  -  찾을 값 " & wtHfCount & "개"
-    메뉴제목 cb, "     " & prev
-
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = "  결과 : " & IIf(wtHfMode() = "F", "필터로 보기   ->   행 색칠로 바꾸기", _
-                                                                "행 색칠   ->   필터로 보기로 바꾸기")
-    btn.OnAction = 접두어() & "wtHfToggleMode"
-    btn.Style = msoButtonCaption
-    btn.BeginGroup = True
-
-    메뉴제목 cb, "  어느 열에서 찾을까요?"
-
-    ' 커서가 있는 열을 맨 위에
-    wtHfAddHeader cb, tbl, curCol, True
-    For i = 1 To tbl.Columns.Count
-        If i <> curCol Then wtHfAddHeader cb, tbl, i, False
-        If i >= 60 Then Exit For
-    Next i
-
-    cb.ShowPopup
-    Exit Sub
-Fail:
-    MsgBox "메뉴를 표시하지 못했습니다." & vbCrLf & _
-           "오류 " & Err.Number & ": " & Err.Description, vbExclamation, "머리글로 찾기"
-End Sub
-
-Private Sub wtHfAddHeader(ByVal cb As CommandBar, ByVal tbl As Range, ByVal i As Long, ByVal first As Boolean)
-    Dim btn As CommandBarButton
-    Dim h As String
-    h = Trim$(CStr(tbl.Cells(1, i).Text))
-    If Len(h) = 0 Then h = "(빈 머리글)"
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = IIf(first, "  ▶ ", "      ") & h & "   [" & Split(tbl.Cells(1, i).Address(True, False), "$")(0) & "]"
-    btn.Parameter = CStr(i)
-    btn.OnAction = 접두어() & "wtHfRun"
-    btn.Style = msoButtonCaption
-    If first Then btn.BeginGroup = True
-End Sub
-
-Public Sub wtHfToggleMode()
-    설정쓰기 "hfMode", IIf(wtHfMode() = "F", "C", "F")
-    wtHeaderFindMenu
-End Sub
-
-Public Sub wtHfRun()
-    Dim ws As Worksheet
-    Dim tbl As Range, colRg As Range, rowRg As Range
-    Dim col As Long, r As Long, i As Long
-    Dim want As Object, found As Object, texts As Object
-    Dim v As Variant, k As String
-    Dim hitRows As Long
-    Dim missing As String, nMiss As Long, missList As String
-    Dim crit() As String
-    Dim fr As Range
-    Dim lo As Object
-    Dim msg As String
-    Dim title As String
-    Dim errNo As Long, errDesc As String
-    Dim hits As Range
-
-    title = "머리글로 찾기"
     On Error Resume Next
-    col = CLng(Application.CommandBars.ActionControl.Parameter)
-    Set tbl = wtHfTable
-    Set ws = tbl.Worksheet
+    Unload frmWtHeader
     Err.Clear
-    On Error GoTo Fail
-    If tbl Is Nothing Or col < 1 Then Exit Sub
+    On Error GoTo 0
+    frmWtHeader.Setup tbl, curCol, txt
+    frmWtHeader.Show vbModeless
+End Sub
+
+Public Function wtHfMode() As String
+    wtHfMode = 설정읽기("hfMode", "F")     ' F = 필터, C = 색칠
+End Function
+
+Public Sub wtHfSetMode(ByVal m As String)
+    설정쓰기 "hfMode", m
+End Sub
+
+'------------------------------------------------------------
+' 찾기 본체 - 창(frmWtHeader)에서 부른다
+'   돌려주는 값 : 찾은 값 개수, 행 수, 못 찾은 값 목록
+'------------------------------------------------------------
+Public Function wtHfSearch(ByVal tbl As Range, ByVal col As Long, ByVal vals As Variant, ByVal mode As String, _
+                           ByRef nFound As Long, ByRef hitRows As Long, _
+                           ByRef missList As String, ByRef nMiss As Long) As Boolean
+    Dim ws As Worksheet
+    Dim colRg As Range, hits As Range, fr As Range
+    Dim want As Object, found As Object, texts As Object
+    Dim v As Variant, k As Variant, r As Long, i As Long
+    Dim crit() As String
+    Dim lo As Object
+    Dim one(1 To 1, 1 To 1) As Variant
+
+    nFound = 0: hitRows = 0: missList = "": nMiss = 0
+    Set ws = tbl.Worksheet
 
     Set want = CreateObject("Scripting.Dictionary"): want.CompareMode = 1
     Set found = CreateObject("Scripting.Dictionary"): found.CompareMode = 1
     Set texts = CreateObject("Scripting.Dictionary"): texts.CompareMode = 1
-    For i = LBound(wtHfValues) To UBound(wtHfValues)
-        k = wtNorm(wtHfValues(i))
-        If Not want.Exists(k) Then want.Add k, CStr(wtHfValues(i))
+    For i = LBound(vals) To UBound(vals)
+        k = wtNorm(vals(i))
+        If Not want.Exists(k) Then want.Add k, CStr(vals(i))
     Next i
 
     Set colRg = tbl.Columns(col).Offset(1, 0).Resize(tbl.Rows.Count - 1, 1)
     v = colRg.Value
-    If Not IsArray(v) Then
-        Dim one(1 To 1, 1 To 1) As Variant
-        one(1, 1) = v
-        v = one
-    End If
+    If Not IsArray(v) Then one(1, 1) = v: v = one
 
     For r = 1 To UBound(v, 1)
         k = wtNorm(v(r, 1))
         If want.Exists(k) Then
             hitRows = hitRows + 1
             If Not found.Exists(k) Then found.Add k, 1
-            If wtHfMode() = "F" Then
+            If mode = "F" Then
                 If Not texts.Exists(colRg.Cells(r, 1).Text) Then texts.Add colRg.Cells(r, 1).Text, 1
             Else
-                Set rowRg = tbl.Rows(r + 1)
-                If hits Is Nothing Then Set hits = rowRg Else Set hits = Union(hits, rowRg)
+                If hits Is Nothing Then Set hits = tbl.Rows(r + 1) Else Set hits = Union(hits, tbl.Rows(r + 1))
             End If
         End If
     Next r
 
-    For Each v In want.Keys
-        If Not found.Exists(v) Then
+    nFound = found.Count
+    For Each k In want.Keys
+        If Not found.Exists(k) Then
             nMiss = nMiss + 1
-            missList = missList & want(v) & vbCrLf
-            If nMiss <= 8 Then missing = missing & IIf(nMiss > 1, ", ", "") & want(v)
+            missList = missList & want(k) & vbCrLf
         End If
-    Next v
-    If nMiss > 8 Then missing = missing & " 외 " & (nMiss - 8) & "개"
+    Next k
 
-    If hitRows = 0 Then
-        MsgBox "찾은 값이 없습니다." & vbCrLf & vbCrLf & _
-               "열 : " & tbl.Cells(1, col).Text & vbCrLf & _
-               "찾을 값 : " & wtHfCount & "개", vbInformation, title
-        Exit Sub
-    End If
+    If hitRows = 0 Then wtHfSearch = True: Exit Function
 
     Application.ScreenUpdating = False
-    If wtHfMode() = "F" Then
-        '--- 자동필터로 그 값들만 보이게 ---
+    If mode = "F" Then
         On Error Resume Next
         Set lo = tbl.Cells(1, 1).ListObject
         Err.Clear
-        On Error GoTo Fail
+        On Error GoTo 0
         If Not lo Is Nothing Then
             If Not lo.ShowAutoFilter Then lo.ShowAutoFilter = True
             Set fr = lo.Range
@@ -10327,23 +10296,23 @@ Public Sub wtHfRun()
                     On Error Resume Next
                     ws.ShowAllData
                     Err.Clear
-                    On Error GoTo Fail
+                    On Error GoTo 0
                     ws.AutoFilterMode = False
                     tbl.AutoFilter
                 End If
             Else
                 tbl.AutoFilter
+                Set wtHfAddedAF = ws
             End If
             Set fr = ws.AutoFilter.Range
         End If
         ReDim crit(0 To texts.Count - 1)
         i = 0
-        For Each v In texts.Keys
-            crit(i) = CStr(v): i = i + 1
-        Next v
+        For Each k In texts.Keys
+            crit(i) = CStr(k): i = i + 1
+        Next k
         fr.AutoFilter Field:=col + tbl.Column - fr.Column, Criteria1:=crit, Operator:=xlFilterValues
     Else
-        '--- 행 색칠 (되돌리기용으로 원래 색 보관) ---
         wtHfUndoOn = False
         If hits.Cells.CountLarge <= 200000 Then wtHfSaveColors hits
         hits.Interior.Color = RGB(255, 235, 156)
@@ -10351,37 +10320,55 @@ Public Sub wtHfRun()
             On Error Resume Next
             Application.OnUndo "머리글로 찾기 색칠 취소", 접두어() & "wtHfUndo"
             Err.Clear
-            On Error GoTo Fail
+            On Error GoTo 0
         End If
     End If
     Application.ScreenUpdating = True
+    wtHfSearch = True
+End Function
 
-    msg = "열 [" & tbl.Cells(1, col).Text & "] 에서 찾았습니다." & vbCrLf & vbCrLf & _
-          "  찾을 값 : " & wtHfCount & "개" & vbCrLf & _
-          "  찾은 값 : " & found.Count & "개  (" & Format$(hitRows, "#,##0") & "행)" & vbCrLf & _
-          "  못 찾은 값 : " & nMiss & "개"
-    If nMiss > 0 Then
-        msg = msg & vbCrLf & "     " & missing & vbCrLf & vbCrLf & _
-              "못 찾은 값을 복사할까요?  (메모장 · 메일에 붙여넣기용)"
-        If MsgBox(msg, vbYesNo + vbInformation, title) = vbYes Then
-            If Not 클립보드에넣기(missList) Then InputBox "아래를 직접 복사하세요.", title, Replace(missList, vbCrLf, ", ")
-        End If
-    Else
-        Application.StatusBar = Replace(msg, vbCrLf, "  ")
-        상태표시줄예약
-        MsgBox msg & vbCrLf & vbCrLf & "모두 찾았습니다." & _
-               IIf(wtHfMode() = "F", "  (해제 : Ctrl+Shift+A)", "  (Ctrl+Z 로 색칠 되돌리기)"), _
-               vbInformation, title
+Public Sub wtHfClearFilter(ByVal tbl As Range)
+    Dim lo As Object
+    On Error Resume Next
+    Set lo = tbl.Cells(1, 1).ListObject
+    If Not lo Is Nothing Then
+        lo.AutoFilter.ShowAllData
+    ElseIf tbl.Worksheet Is wtHfAddedAF Then
+        ' 필터 단추를 이 도구가 켰으면 단추까지 끕니다
+        tbl.Worksheet.AutoFilterMode = False
+        Set wtHfAddedAF = Nothing
+    ElseIf tbl.Worksheet.FilterMode Then
+        tbl.Worksheet.ShowAllData
     End If
-    Exit Sub
-
-Fail:
-    errNo = Err.Number
-    errDesc = Err.Description
-    Application.ScreenUpdating = True
-    MsgBox "찾기를 완료하지 못했습니다." & vbCrLf & _
-           "오류 " & errNo & ": " & errDesc, vbExclamation, title
+    Err.Clear
+    On Error GoTo 0
 End Sub
+
+Public Function wtCopyText(ByVal s As String, Optional ByVal tb As Object = Nothing) As Boolean
+    ' 창 안의 글상자로 먼저 복사 (Windows 클립보드 오류 회피), 안 되면 기존 방식
+    If Not tb Is Nothing Then
+        If wtCopyViaBox(tb, s) Then wtCopyText = True: Exit Function
+    End If
+    wtCopyText = 클립보드에넣기(s)
+End Function
+
+Public Function wtCopyViaBox(ByVal tb As Object, ByVal s As String) As Boolean
+    Dim old As String
+    On Error GoTo Fail
+    old = tb.Text
+    tb.Text = s
+    tb.SetFocus
+    tb.SelStart = 0
+    tb.SelLength = Len(tb.Text)
+    tb.Copy
+    tb.Text = old
+    wtCopyViaBox = True
+    Exit Function
+Fail:
+    On Error Resume Next
+    tb.Text = old
+    wtCopyViaBox = False
+End Function
 
 Private Sub wtHfSaveColors(ByVal rg As Range)
     Dim c As Range, i As Long, n As Long
@@ -10429,16 +10416,16 @@ End Sub
 '============================================================
 '  목록 만들기 (Ctrl+Alt+L)  -  'a', 'b', 'c'
 '============================================================
-Private Function wtLsQuote() As String
+Public Function wtLsQuote() As String
     wtLsQuote = 설정읽기("lsQuote", "S")      ' S ' / D " / N
 End Function
-Private Function wtLsSep() As String
+Public Function wtLsSep() As String
     wtLsSep = 설정읽기("lsSep", "CS")         ' CS ", " / C "," / NL / CN ",<newline>"
 End Function
-Private Function wtLsParen() As Boolean
+Public Function wtLsParen() As Boolean
     wtLsParen = (설정읽기("lsParen", "N") = "Y")
 End Function
-Private Function wtLsDedup() As Boolean
+Public Function wtLsDedup() As Boolean
     wtLsDedup = (설정읽기("lsDedup", "N") = "Y")
 End Function
 
@@ -10481,7 +10468,7 @@ Private Function wtLsNextQuote(ByVal code As String) As String
     End Select
 End Function
 
-Private Function wtLsBuild(ByRef n As Long, ByRef nSkip As Long) As String
+Public Function wtLsBuild(ByRef n As Long, ByRef nSkip As Long) As String
     Dim rg As Range, c As Range
     Dim d As Object
     Dim q As String, t As String, s As String, sep As String
@@ -10545,90 +10532,41 @@ Public Sub 목록만들기()
             Set wtLsRange = ActiveCell
         End If
     End If
-    wtMakeListMenu
+    frmWtList.Show vbModal
 End Sub
 
-Public Sub wtMakeListMenu()
-    Dim cb As CommandBar
-    Dim btn As CommandBarButton
-    Dim s As String, prev As String
-    Dim n As Long, nSkip As Long
+Public Function wtLsGet(ByVal key As String) As String
+    Select Case key
+        Case "q": wtLsGet = wtLsQuote()
+        Case "s": wtLsGet = wtLsSep()
+        Case "p": wtLsGet = IIf(wtLsParen(), "Y", "N")
+        Case "d": wtLsGet = IIf(wtLsDedup(), "Y", "N")
+    End Select
+End Function
 
-    On Error Resume Next
-    Application.CommandBars(BAR_MAKE_LIST).Delete
-    Err.Clear
-    On Error GoTo Fail
-
-    s = wtLsBuild(n, nSkip)
-    prev = Replace(s, vbCrLf, " ")
-    If Len(prev) > 70 Then prev = Left$(prev, 67) & "..."
-
-    Set cb = Application.CommandBars.Add(Name:=BAR_MAKE_LIST, Position:=msoBarPopup, _
-                                         MenuBar:=False, Temporary:=True)
-    메뉴제목 cb, "목록 만들기  -  " & n & "개" & IIf(nSkip > 0, "  (빈 칸·중복 " & nSkip & "개 뺌)", "")
-    메뉴제목 cb, "     " & IIf(n = 0, "(값이 없습니다)", prev)
-
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = "  &C  복사하기  (Enter)"
-    btn.OnAction = 접두어() & "wtLsCopy"
-    btn.Style = msoButtonCaption
-    btn.BeginGroup = True
-    btn.Enabled = (n > 0)
-
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = "  &Q  따옴표 : " & wtLsQuoteName(wtLsQuote()) & "   ->   " & wtLsQuoteName(wtLsNextQuote(wtLsQuote()))
-    btn.OnAction = 접두어() & "wtLsQuoteNext"
-    btn.Style = msoButtonCaption
-    btn.BeginGroup = True
-
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = "  &S  구분 : " & wtLsSepName(wtLsSep()) & "   ->   " & wtLsSepName(wtLsNextSep(wtLsSep()))
-    btn.OnAction = 접두어() & "wtLsSepNext"
-    btn.Style = msoButtonCaption
-
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = "  &P  괄호 ( ) 로 감싸기 : " & IIf(wtLsParen(), "예  ->  아니오", "아니오  ->  예   (IN (...) 용)")
-    btn.OnAction = 접두어() & "wtLsParenNext"
-    btn.Style = msoButtonCaption
-
-    Set btn = cb.Controls.Add(Type:=msoControlButton)
-    btn.Caption = "  &D  중복 제거 : " & IIf(wtLsDedup(), "예  ->  아니오", "아니오  ->  예")
-    btn.OnAction = 접두어() & "wtLsDedupNext"
-    btn.Style = msoButtonCaption
-
-    cb.ShowPopup
-    Exit Sub
-Fail:
-    MsgBox "메뉴를 표시하지 못했습니다." & vbCrLf & _
-           "오류 " & Err.Number & ": " & Err.Description, vbExclamation, "목록 만들기"
+Public Sub wtLsSet(ByVal key As String, ByVal v As String)
+    Select Case key
+        Case "q": 설정쓰기 "lsQuote", v
+        Case "s": 설정쓰기 "lsSep", v
+        Case "p": 설정쓰기 "lsParen", v
+        Case "d": 설정쓰기 "lsDedup", v
+    End Select
 End Sub
 
-Public Sub wtLsQuoteNext()
-    설정쓰기 "lsQuote", wtLsNextQuote(wtLsQuote())
-    wtMakeListMenu
-End Sub
-Public Sub wtLsSepNext()
-    설정쓰기 "lsSep", wtLsNextSep(wtLsSep())
-    wtMakeListMenu
-End Sub
-Public Sub wtLsParenNext()
-    설정쓰기 "lsParen", IIf(wtLsParen(), "N", "Y")
-    wtMakeListMenu
-End Sub
-Public Sub wtLsDedupNext()
-    설정쓰기 "lsDedup", IIf(wtLsDedup(), "N", "Y")
-    wtMakeListMenu
-End Sub
+Public Function wtLsPreview(ByRef n As Long, ByRef nSkip As Long) As String
+    wtLsPreview = wtLsBuild(n, nSkip)
+End Function
 
-Public Sub wtLsCopy()
+Public Function wtLsCopy(Optional ByVal tb As Object = Nothing) As Boolean
     Dim s As String
     Dim n As Long, nSkip As Long
     s = wtLsBuild(n, nSkip)
-    If n = 0 Then Exit Sub
-    If 클립보드에넣기(s) Then
+    If n = 0 Then Exit Function
+    If wtCopyText(s, tb) Then
         Application.StatusBar = "목록 " & n & "개를 복사했습니다.  Ctrl+V 로 붙여넣으세요."
         상태표시줄예약
+        wtLsCopy = True
     Else
         InputBox "자동 복사에 실패했습니다. 아래를 직접 복사(Ctrl+C)하세요.", "목록 만들기", Replace(s, vbCrLf, " ")
     End If
-End Sub
+End Function

@@ -159,10 +159,13 @@ steps still match.
 oditso-excel/
 ├─ src/        VBA source (CP949 encoded — do not convert to UTF-8)
 │   ├─ mod업무도구.bas           Korean module
+│   ├─ frmWtHeader / frmWtList   Korean windows (.frm + .frx)
 │   ├─ ThisWorkbook_코드.txt     Korean ThisWorkbook code
 │   ├─ modInstall.bas            Korean installer logic
 │   └─ en/                       English edition
 │       ├─ mod_WorkTools.bas        the tools
+│       ├─ frmWtHeader.frm/.frx     Find by Header window (Ctrl+Alt+H)
+│       ├─ frmWtList.frm/.frx       Make List window (Ctrl+Alt+L)
 │       ├─ ThisWorkbook_code.txt    paste into ThisWorkbook
 │       ├─ modInstall.bas           installer logic
 │       └─ INSTALL.txt              install guide for users

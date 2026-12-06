@@ -5,3 +5,5 @@
 *.xlsb binary
 *.xlsm binary
 *.html -text
+*.frm -text
+*.frx binary
