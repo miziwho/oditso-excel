@@ -26,6 +26,7 @@ Private WithEvents btnFind As MSForms.CommandButton
 Private WithEvents btnClear As MSForms.CommandButton
 Private WithEvents btnClose As MSForms.CommandButton
 Private WithEvents btnCopyMiss As MSForms.CommandButton
+Private WithEvents btnSheet As MSForms.CommandButton
 Private lblCount As MSForms.Label
 Private lblResult As MSForms.Label
 Private txtMiss As MSForms.TextBox
@@ -106,6 +107,8 @@ Private Sub UserForm_Initialize()
     Set btnCopyMiss = AddButton("btnCopyMiss", "못 찾은 값 복사", 414, 302, 104)
     btnCopyMiss.Visible = False
 
+    Set btnSheet = AddButton("btnSheet", "새 시트로 (입력 순서)", 12, 362, 136)
+    btnSheet.ControlTipText = "붙여 넣은 값 순서대로, 못 찾은 값은 (없음) 줄로. 원래 시트는 그대로."
     Set btnFind = AddButton("btnFind", "찾기 (Ctrl+Enter)", 254, 362, 92)
     btnFind.Default = False
     btnFind.Font.Bold = True
@@ -240,6 +243,29 @@ Private Sub btnCopyMiss_Click()
     If wtCopyText(mMiss, txtMiss) Then
         lblResult.Caption = "못 찾은 값을 복사했습니다. Ctrl+V 로 붙여넣으세요."
     End If
+End Sub
+
+Private Sub btnSheet_Click()
+    Dim v As Variant, col As Long, msg As String
+    v = Values()
+    If IsEmpty(v) Then
+        lblResult.Caption = "찾을 값을 오른쪽 칸에 넣어주세요."
+        Exit Sub
+    End If
+    col = lstHdr.ListIndex + 1
+    If col < 1 Then
+        lblResult.Caption = "왼쪽에서 찾을 열을 골라주세요."
+        Exit Sub
+    End If
+    On Error GoTo Fail
+    msg = wtHfToSheet(mTbl, col, v)
+    lblResult.Caption = msg
+    lblResult.ForeColor = RGB(0, 51, 153)
+    Exit Sub
+Fail:
+    Application.ScreenUpdating = True
+    lblResult.Caption = "새 시트를 만들지 못했습니다 : " & Err.Description
+    lblResult.ForeColor = RGB(192, 0, 0)
 End Sub
 
 Private Sub btnClose_Click()

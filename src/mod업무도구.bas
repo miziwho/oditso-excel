@@ -2,7 +2,7 @@ Attribute VB_Name = "mod업무도구"
 Option Explicit
 
 '============================================================
-'  Excel 업무도구  v1.2.0   (2026-12-05)
+'  Excel 업무도구  v1.2.1   (2026-12-07)
 '  PERSONAL.XLSB 전용 단일 모듈
 '
 '  설치 : VBE에서 [파일 가져오기]로 이 파일 하나만 넣고,
@@ -52,13 +52,14 @@ Option Explicit
 '    Ctrl+Alt+B    열 머리글을 행 데이터로 (열 피벗 해제)
 '    Ctrl+Alt+H    머리글로 찾기 (여러 값 한 번에, v1.2)
 '    Ctrl+Alt+L    목록 만들기 ('a', 'b', 'c', v1.2)
+'    Ctrl+Alt+Shift+Z  선택한 값 빼고 필터 (v1.2.1)
 '    (자동)        저장된 파일을 닫을 때 열기암호 확인
 '============================================================
 
 Private Const 서식복사_유지초 As Long = 40
-Public Const 도구버전 As String = "1.2.0"
-Public Const 도구버전일자 As String = "2026-12-05"
-Public Const 빌드시각 As String = "2026-12-05 21:00"
+Public Const 도구버전 As String = "1.2.1"
+Public Const 도구버전일자 As String = "2026-12-07"
+Public Const 빌드시각 As String = "2026-12-07 18:00"
 Public Const 제작자 As String = "SH"
 Public Const 배포처 As String = "oditso.com"
 
@@ -214,10 +215,8 @@ Private Const WT_CRIT_ROWS As Long = 3
 
 
 Private wtHfUndoOn As Boolean
-Private wtHfUndoRg As Range
-Private wtHfUndoColor As Variant
-Private wtHfUndoIdx As Variant
 Private wtHfAddedAF As Object
+Private wtHfUndoList As Collection
 
 Public wtLsRange As Range
 
@@ -323,6 +322,7 @@ Public Sub 단축키등록()
     Application.OnKey "^%b", p & "열행전환"
     Application.OnKey "^%h", p & "머리글로찾기"
     Application.OnKey "^%l", p & "목록만들기"
+    Application.OnKey "^%+z", p & "선택값빼고필터"
     Application.OnKey "^%g", p & "개수넣기"
     Err.Clear
     On Error GoTo 0
@@ -376,6 +376,7 @@ Public Sub 단축키해제()
     Application.OnKey "^%g"
     Application.OnKey "^%h"
     Application.OnKey "^%l"
+    Application.OnKey "^%+z"
     Err.Clear
     On Error GoTo 0
 End Sub
@@ -1570,6 +1571,7 @@ Public Sub 매크로런처()
 
     메뉴항목 cb, "필터 켜기 / 끄기", "자동필터", "Ctrl+Shift+A", True
     메뉴항목 cb, "선택한 셀 값으로 필터", "선택값으로필터", "Ctrl+Shift+Z"
+    메뉴항목 cb, "선택한 값 빼고 필터", "선택값빼고필터", "Ctrl+Alt+Shift+Z"
     메뉴항목 cb, "머리글로 찾기 (여러 값 한 번에)", "머리글로찾기", "Ctrl+Alt+H"
     메뉴항목 cb, "고급필터 실행", "고급필터", "Ctrl+Shift+F"
     메뉴항목 cb, "고급필터 조건 열 세팅", "조건블록만들기", "Ctrl+Shift+R"
@@ -2769,6 +2771,7 @@ Private Function 치트시트내용() As String
     s = s & "[ 필터 ]" & vbLf
     s = s & "Ctrl+Shift+A    필터 켜기 / 끄기" & vbLf
     s = s & "Ctrl+Shift+Z    선택한 셀 값으로 필터  (다시 누르면 그 열만 해제)" & vbLf
+    s = s & "Ctrl+Alt+Shift+Z  선택한 값 빼고 필터  (필터만, 지우지 않음 / 다시 누르면 해제)" & vbLf
     s = s & "Ctrl+Alt+H      머리글로 찾기  (값 목록을 복사해 두고, 열 골라 한 번에)" & vbLf
     s = s & "Ctrl+Shift+F    고급필터 실행  (다시 누르면 해제)" & vbLf
     s = s & "Ctrl+Shift+R    고급필터 조건 열 세팅  (표 안을 클릭하고, 미리보기 후 진행)" & vbLf
@@ -9620,7 +9623,7 @@ Private Function wtListRange(ByVal ws As Worksheet, ByRef how As Long) As Range
     how = 0
     Set rg = wtNamedRange(ws, WT_LIST_NAME)
     If Not rg Is Nothing Then
-        ' 아래에 행이 더 붙었으면 따라간다 (머리글·폭이 같을 때만)
+        ' 아래에 행이 더 붙었으면 따라간다 (열이 늘어도 따라감)
         On Error Resume Next
         Set cr = rg.Cells(1, 1).CurrentRegion
         Err.Clear
@@ -9628,7 +9631,7 @@ Private Function wtListRange(ByVal ws As Worksheet, ByRef how As Long) As Range
         Set crit = wtNamedRange(ws, WT_CRIT_NAME)
         If Not cr Is Nothing Then
             If cr.Row = rg.Row And cr.Column = rg.Column And _
-               cr.Columns.Count = rg.Columns.Count And cr.Rows.Count > rg.Rows.Count Then
+               cr.Columns.Count >= rg.Columns.Count And cr.Rows.Count > rg.Rows.Count Then
                 If crit Is Nothing Then
                     Set rg = cr
                 ElseIf Intersect(cr, crit) Is Nothing Then
@@ -9678,7 +9681,8 @@ Private Function wtCritRange(ByVal ws As Worksheet, ByVal data As Range) As Rang
     If Not hdr Is Nothing Then
         Set hdr = hdr.Rows(1)
         lastR = hdr.Row
-        For r = hdr.Row + 1 To hdr.Row + 200
+        ' 조건 값 개수 제한 없음 - 빈 줄이 나올 때까지 전부 (수만 개도 가능)
+        For r = hdr.Row + 1 To ws.Rows.Count
             If Application.CountA(ws.Range(ws.Cells(r, hdr.Column), _
                                   ws.Cells(r, hdr.Column + hdr.Columns.Count - 1))) = 0 Then Exit For
             lastR = r
@@ -9690,7 +9694,6 @@ Private Function wtCritRange(ByVal ws As Worksheet, ByVal data As Range) As Rang
     ' 예전 파일 : 아래쪽 블록이 '머리글이 전부 목록 머리글'이고 작을 때만 조건으로 본다
     Set rg = 조건블록(ws, data)
     If rg Is Nothing Then Exit Function
-    If rg.Rows.Count > 50 Then Exit Function
     If Application.CountA(rg.Rows(1)) = 0 Then Exit Function
     If Not 머리글확인(data, rg, bad) Then Exit Function
     Set wtCritRange = rg
@@ -9721,7 +9724,9 @@ Private Function wtShowBox(ByVal rg As Range) As Shape
     On Error Resume Next
     ActiveWindow.ScrollRow = Application.Max(1, rg.Row - 2)
     ActiveWindow.ScrollColumn = Application.Max(1, rg.Column - 1)
-    Set shp = rg.Worksheet.Shapes.AddShape(msoShapeRectangle, rg.Left - 1, rg.Top - 1, rg.Width + 2, rg.Height + 2)
+    ' 도형 크기에는 한계가 있어서 아주 긴 표는 위쪽 15만pt(약 1만 행)까지만 그린다
+    Set shp = rg.Worksheet.Shapes.AddShape(msoShapeRectangle, rg.Left - 1, rg.Top - 1, _
+              Application.Min(rg.Width + 2, 150000), Application.Min(rg.Height + 2, 150000))
     If Not shp Is Nothing Then
         shp.Name = "WT_PreviewBox"
         shp.Fill.Visible = msoFalse
@@ -10032,6 +10037,7 @@ Public Sub 고급필터()
 
     Application.StatusBar = "고급필터 적용  ·  목록 " & data.Address(False, False) & _
                             "  조건 " & crit.Address(False, False) & _
+                            " (" & Format$(crit.Rows.Count - 1, "#,##0") & "줄)" & _
                             "  결과 " & Format$(n, "#,##0") & "건  ·  해제는 Ctrl+Shift+F 한 번 더"
     상태표시줄예약
     Exit Sub
@@ -10205,11 +10211,8 @@ Public Sub 머리글로찾기()
     ' 복사해 둔 값이 있으면 오른쪽 칸에 미리 넣어 둔다
     v = wtSplitValues(wtClipText())
     If Not IsEmpty(v) Then
-        If UBound(v) - LBound(v) < 5000 Then
-            For i = LBound(v) To UBound(v)
-                txt = txt & IIf(Len(txt) > 0, vbCrLf, "") & CStr(v(i))
-            Next i
-        End If
+        ' 개수 제한 없이 한 번에 넣는다 (수만 개도 빠르게)
+        txt = Join(v, vbCrLf)
     End If
 
     On Error Resume Next
@@ -10237,12 +10240,14 @@ Public Function wtHfSearch(ByVal tbl As Range, ByVal col As Long, ByVal vals As 
                            ByRef nFound As Long, ByRef hitRows As Long, _
                            ByRef missList As String, ByRef nMiss As Long) As Boolean
     Dim ws As Worksheet
-    Dim colRg As Range, hits As Range, fr As Range
+    Dim colRg As Range, fr As Range
     Dim want As Object, found As Object, texts As Object
     Dim v As Variant, k As Variant, r As Long, i As Long
     Dim crit() As String
     Dim lo As Object
     Dim one(1 To 1, 1 To 1) As Variant
+    Dim hitIdx() As Long, nHit As Long, b As Long, bRg As Range
+    ReDim hitIdx(1 To 1024)
 
     nFound = 0: hitRows = 0: missList = "": nMiss = 0
     Set ws = tbl.Worksheet
@@ -10267,7 +10272,9 @@ Public Function wtHfSearch(ByVal tbl As Range, ByVal col As Long, ByVal vals As 
             If mode = "F" Then
                 If Not texts.Exists(colRg.Cells(r, 1).Text) Then texts.Add colRg.Cells(r, 1).Text, 1
             Else
-                If hits Is Nothing Then Set hits = tbl.Rows(r + 1) Else Set hits = Union(hits, tbl.Rows(r + 1))
+                nHit = nHit + 1
+                If nHit > UBound(hitIdx) Then ReDim Preserve hitIdx(1 To UBound(hitIdx) * 2)
+                hitIdx(nHit) = r + 1
             End If
         End If
     Next r
@@ -10314,9 +10321,17 @@ Public Function wtHfSearch(ByVal tbl As Range, ByVal col As Long, ByVal vals As 
         Next k
         fr.AutoFilter Field:=col + tbl.Column - fr.Column, Criteria1:=crit, Operator:=xlFilterValues
     Else
-        wtHfUndoOn = False
-        If hits.Cells.CountLarge <= 200000 Then wtHfSaveColors hits
-        hits.Interior.Color = RGB(255, 235, 156)
+        ' 행을 100개씩 묶어 칠한다 (수만 행도 빠르게). 되돌리기용 원래 색은 개수 제한 없이 저장
+        Set wtHfUndoList = New Collection
+        wtHfUndoOn = True
+        For b = 1 To nHit
+            If bRg Is Nothing Then Set bRg = tbl.Rows(hitIdx(b)) Else Set bRg = Union(bRg, tbl.Rows(hitIdx(b)))
+            If b Mod 100 = 0 Or b = nHit Then
+                wtHfSaveColors bRg
+                bRg.Interior.Color = RGB(255, 235, 156)
+                Set bRg = Nothing
+            End If
+        Next b
         If wtHfUndoOn Then
             On Error Resume Next
             Application.OnUndo "머리글로 찾기 색칠 취소", 접두어() & "wtHfUndo"
@@ -10326,6 +10341,128 @@ Public Function wtHfSearch(ByVal tbl As Range, ByVal col As Long, ByVal vals As 
     End If
     Application.ScreenUpdating = True
     wtHfSearch = True
+End Function
+
+Public Function wtHfToSheet(ByVal tbl As Range, ByVal col As Long, ByVal vals As Variant) As String
+    ' 찾은 행을 새 시트로 : 붙여 넣은 값 순서대로, 맨 앞에 찾은 값, 못 찾은 값은 (없음) 줄. 원래 시트는 건드리지 않는다.
+    Dim src As Variant, idx As Object, k As Variant, coll As Collection
+    Dim nCols As Long, r As Long, c As Long, i As Long, outR As Long, nOut As Long
+    Dim nHit As Long, nMiss As Long, missRows As Collection
+    Dim outV() As Variant, ws As Worksheet, nm As String, base As String, n As Long
+    Dim it As Variant
+
+    nCols = tbl.Columns.Count
+    src = tbl.Value
+    If Not IsArray(src) Then wtHfToSheet = "": Exit Function
+
+    ' 찾을 열의 값 -> 행 번호 목록
+    Set idx = CreateObject("Scripting.Dictionary"): idx.CompareMode = 1
+    For r = 2 To UBound(src, 1)
+        k = wtNorm(src(r, col))
+        If Not idx.Exists(k) Then
+            Set coll = New Collection
+            idx.Add k, coll
+        End If
+        idx(k).Add r
+    Next r
+
+    ' 결과 줄 수 세기
+    nOut = 0
+    For i = LBound(vals) To UBound(vals)
+        k = wtNorm(vals(i))
+        If idx.Exists(k) Then nOut = nOut + idx(k).Count Else nOut = nOut + 1
+    Next i
+
+    ReDim outV(1 To nOut + 1, 1 To nCols + 1)
+    outV(1, 1) = "찾은 값"
+    For c = 1 To nCols
+        outV(1, c + 1) = src(1, c)
+    Next c
+    Set missRows = New Collection
+    outR = 1
+    For i = LBound(vals) To UBound(vals)
+        k = wtNorm(vals(i))
+        If idx.Exists(k) Then
+            nHit = nHit + 1
+            For Each it In idx(k)
+                outR = outR + 1
+                outV(outR, 1) = wtKeepText(vals(i))
+                For c = 1 To nCols
+                    outV(outR, c + 1) = wtKeepText(src(it, c))
+                Next c
+            Next it
+        Else
+            nMiss = nMiss + 1
+            outR = outR + 1
+            outV(outR, 1) = wtKeepText(vals(i))
+            outV(outR, col + 1) = "(없음)"
+            missRows.Add outR
+        End If
+    Next i
+
+    ' 시트 이름 : 찾기결과_머리글 (겹치면 (2), (3) ...)
+    base = "찾기결과_" & CStr(src(1, col))
+    For Each it In Array("\", "/", "?", "*", "[", "]", ":")
+        base = Replace(base, it, "")
+    Next it
+    base = Left$(base, 26)
+    nm = base: n = 1
+    Do While wtSheetExists(tbl.Worksheet.Parent, nm)
+        n = n + 1
+        nm = base & " (" & n & ")"
+    Loop
+
+    Application.ScreenUpdating = False
+    Set ws = tbl.Worksheet.Parent.Worksheets.Add(After:=tbl.Worksheet)
+    ws.Name = nm
+    ' 열 서식(숫자·날짜 형식)과 너비를 원래 표에서 가져온다
+    For c = 1 To nCols
+        ws.Columns(c + 1).ColumnWidth = tbl.Columns(c).ColumnWidth
+        If tbl.Rows.Count > 1 Then
+            If tbl.Cells(2, c).NumberFormat <> "@" Then ws.Cells(2, c + 1).Resize(nOut, 1).NumberFormat = tbl.Cells(2, c).NumberFormat
+        End If
+    Next c
+    ws.Cells(1, 1).Resize(nOut + 1, nCols + 1).Value = outV
+    With ws.Cells(1, 1).Resize(1, nCols + 1)
+        .Font.Bold = True
+        .Interior.Color = RGB(242, 242, 242)
+    End With
+    ws.Cells(1, 1).Interior.Color = RGB(255, 235, 156)
+    For Each it In missRows
+        With ws.Cells(it, 1).Resize(1, nCols + 1)
+            .Font.Color = RGB(192, 0, 0)
+        End With
+    Next it
+    ws.Columns(1).AutoFit
+    ws.Activate
+    ActiveWindow.FreezePanes = False
+    ws.Cells(2, 1).Select
+    ActiveWindow.FreezePanes = True
+    ws.Cells(1, 1).Select
+    Application.ScreenUpdating = True
+
+    wtHfToSheet = "새 시트 '" & nm & "' 에 만들었습니다  ·  찾은 값 " & nHit & _
+                  "개 (" & Format$(nOut - nMiss, "#,##0") & "행)  ·  못 찾은 값 " & nMiss & "개 (빨간 줄)"
+End Function
+
+Private Function wtKeepText(ByVal v As Variant) As Variant
+    ' 글자로 된 숫자(00123)나 = 로 시작하는 글자가 바뀌지 않게
+    If VarType(v) = vbString Then
+        If Len(v) > 0 Then
+            If IsNumeric(v) Or Left$(v, 1) = "=" Or Left$(v, 1) = "+" Or Left$(v, 1) = "-" Then
+                wtKeepText = "'" & v
+                Exit Function
+            End If
+        End If
+    End If
+    wtKeepText = v
+End Function
+
+Private Function wtSheetExists(ByVal wb As Workbook, ByVal nm As String) As Boolean
+    Dim s As Object
+    For Each s In wb.Sheets
+        If StrComp(s.Name, nm, vbTextCompare) = 0 Then wtSheetExists = True: Exit Function
+    Next s
 End Function
 
 Public Sub wtHfClearFilter(ByVal tbl As Range)
@@ -10372,9 +10509,19 @@ Fail:
 End Function
 
 Private Sub wtHfSaveColors(ByVal rg As Range)
+    ' 묶음 하나의 원래 색을 저장. 전부 '채우기 없음'이면 표시만 해 둔다 (가장 흔하고 빠름)
     Dim c As Range, i As Long, n As Long
     Dim vC() As Variant, vI() As Variant
+    Dim itm(1 To 3) As Variant
     On Error GoTo Fail
+    Set itm(1) = rg
+    If Not IsNull(rg.Interior.ColorIndex) Then
+        If rg.Interior.ColorIndex = xlColorIndexNone Then
+            itm(2) = Empty: itm(3) = Empty
+            wtHfUndoList.Add itm
+            Exit Sub
+        End If
+    End If
     n = rg.Cells.CountLarge
     ReDim vC(1 To n): ReDim vI(1 To n)
     i = 0
@@ -10383,32 +10530,38 @@ Private Sub wtHfSaveColors(ByVal rg As Range)
         vC(i) = c.Interior.Color
         vI(i) = c.Interior.ColorIndex
     Next c
-    Set wtHfUndoRg = rg
-    wtHfUndoColor = vC
-    wtHfUndoIdx = vI
-    wtHfUndoOn = True
+    itm(2) = vC: itm(3) = vI
+    wtHfUndoList.Add itm
     Exit Sub
 Fail:
     wtHfUndoOn = False
 End Sub
 
 Public Sub wtHfUndo()
-    Dim rg As Range, c As Range, i As Long
+    Dim it As Variant, rg As Range, c As Range, i As Long
     If Not wtHfUndoOn Then Exit Sub
+    If wtHfUndoList Is Nothing Then Exit Sub
     On Error Resume Next
-    Set rg = wtHfUndoRg
-    If rg Is Nothing Then Exit Sub
     Application.ScreenUpdating = False
-    For Each c In rg.Cells
-        i = i + 1
-        If wtHfUndoIdx(i) = xlColorIndexNone Then
-            c.Interior.ColorIndex = xlColorIndexNone
+    For Each it In wtHfUndoList
+        Set rg = it(1)
+        If IsEmpty(it(2)) Then
+            rg.Interior.ColorIndex = xlColorIndexNone
         Else
-            c.Interior.Color = wtHfUndoColor(i)
+            i = 0
+            For Each c In rg.Cells
+                i = i + 1
+                If it(3)(i) = xlColorIndexNone Then
+                    c.Interior.ColorIndex = xlColorIndexNone
+                Else
+                    c.Interior.Color = it(2)(i)
+                End If
+            Next c
         End If
-    Next c
+    Next it
     Application.ScreenUpdating = True
     wtHfUndoOn = False
+    Set wtHfUndoList = Nothing
     Err.Clear
     On Error GoTo 0
 End Sub
@@ -10490,6 +10643,8 @@ Public Function wtLsBuild(ByRef n As Long, ByRef nSkip As Long) As String
     Set d = CreateObject("Scripting.Dictionary")
     d.CompareMode = 0
 
+    Dim parts() As String
+    ReDim parts(1 To rg.Cells.CountLarge)
     For Each c In rg.Cells
         If c.EntireRow.Hidden Or c.EntireColumn.Hidden Then
             ' 필터로 숨긴 칸은 뺀다
@@ -10502,11 +10657,15 @@ Public Function wtLsBuild(ByRef n As Long, ByRef nSkip As Long) As String
             Else
                 If Not d.Exists(t) Then d.Add t, 1
                 If Len(q) > 0 Then t = q & Replace(t, q, q & q) & q
-                s = s & IIf(n > 0, sep, "") & t
                 n = n + 1
+                parts(n) = t
             End If
         End If
     Next c
+    If n > 0 Then
+        ReDim Preserve parts(1 To n)
+        s = Join(parts, sep)
+    End If
     If wtLsParen() Then s = "(" & s & ")"
     wtLsBuild = s
 End Function
@@ -10519,12 +10678,10 @@ Public Sub 목록만들기()
         MsgBox "목록으로 만들 칸을 선택한 뒤 실행해주세요.", vbExclamation, title
         Exit Sub
     End If
-    If Selection.Cells.CountLarge > 100000 Then
-        MsgBox "선택 범위가 너무 넓습니다. (10만 칸 이하)", vbExclamation, title
-        Exit Sub
-    End If
     If Selection.Cells.CountLarge > 1 Then
-        Set wtLsRange = Selection
+        ' 개수 제한 없음. 열 전체를 골라도 값이 있는 곳까지만 본다
+        Set wtLsRange = Intersect(Selection, ActiveSheet.UsedRange)
+        If wtLsRange Is Nothing Then Set wtLsRange = ActiveCell
     Else
         ' 한 칸만 고르면 그 아래로 이어진 값까지
         If Len(CStr(ActiveCell.Offset(1, 0).Formula)) > 0 Then
@@ -10572,3 +10729,142 @@ Public Function wtLsCopy(Optional ByVal tb As Object = Nothing) As Boolean
         InputBox "자동 복사에 실패했습니다. 아래를 직접 복사(Ctrl+C)하세요.", "목록 만들기", Replace(s, vbCrLf, " ")
     End If
 End Function
+
+
+'============================================================
+'  선택한 값 빼고 필터 (Ctrl+Alt+Shift+Z)  -  Ctrl+Shift+Z 의 반대
+'  필터만 겁니다. 아무것도 지우지 않습니다.
+'============================================================
+Public Sub 선택값빼고필터()
+    Dim title As String
+    Dim ws As Worksheet, sel As Range, cel As Range
+    Dim lo As Object, fr As Range, tbl As Range
+    Dim fld As Long, r As Long, total As Long, n As Long
+    Dim ex As Object, keep As Object, exShow As String
+    Dim v As Variant, tx As Variant, colRg As Range
+    Dim crit() As String, i As Long, k As Variant
+    Dim hasBlank As Boolean, isOn As Boolean
+
+    title = "선택한 값 빼고 필터"
+    If ActiveWorkbook Is Nothing Then Exit Sub
+    If TypeName(ActiveSheet) <> "Worksheet" Or TypeName(Selection) <> "Range" Then
+        MsgBox "뺄 값이 있는 칸을 선택한 뒤 실행해주세요.", vbExclamation, title
+        Exit Sub
+    End If
+    Set ws = ActiveSheet
+    Set sel = Selection
+
+    On Error GoTo Fail
+    '--- 필터 범위 : 표 / 이미 걸린 자동필터 / 커서가 있는 표 ---
+    On Error Resume Next
+    Set lo = ActiveCell.ListObject
+    Err.Clear
+    On Error GoTo Fail
+    If Not lo Is Nothing Then
+        If Not lo.ShowAutoFilter Then lo.ShowAutoFilter = True
+        Set fr = lo.Range
+    Else
+        If ws.AutoFilterMode Then
+            If Not Intersect(ActiveCell, ws.AutoFilter.Range) Is Nothing Then Set fr = ws.AutoFilter.Range
+        End If
+        If fr Is Nothing Then
+            Set tbl = 소계행제외(ActiveCell.CurrentRegion)
+            If tbl Is Nothing Then GoTo NoData
+            If tbl.Rows.Count < 2 Then GoTo NoData
+            If ws.AutoFilterMode Then
+                On Error Resume Next
+                ws.ShowAllData
+                Err.Clear
+                On Error GoTo Fail
+                ws.AutoFilterMode = False
+            End If
+            tbl.AutoFilter
+            Set fr = ws.AutoFilter.Range
+        End If
+    End If
+
+    fld = ActiveCell.Column - fr.Column + 1
+    If fld < 1 Or fld > fr.Columns.Count Or ActiveCell.Row <= fr.Row Then
+        MsgBox "필터 범위 안의 데이터 칸을 선택해주세요." & vbCrLf & _
+               "필터 범위 : " & fr.Address(False, False), vbExclamation, title
+        Exit Sub
+    End If
+
+    '--- 이 열이 이미 걸려 있으면 그 열만 푼다 (토글) ---
+    isOn = False
+    On Error Resume Next
+    If lo Is Nothing Then isOn = ws.AutoFilter.Filters(fld).On Else isOn = lo.AutoFilter.Filters(fld).On
+    Err.Clear
+    On Error GoTo Fail
+    If isOn Then
+        fr.AutoFilter Field:=fld
+        Application.StatusBar = fr.Cells(1, fld).Text & "  열의 필터를 해제했습니다."
+        상태표시줄예약
+        Exit Sub
+    End If
+
+    '--- 뺄 값 : 커서가 있는 열에서 고른 칸 (보이는 칸만) ---
+    Set ex = CreateObject("Scripting.Dictionary"): ex.CompareMode = 1
+    For Each cel In sel.Cells
+        If cel.Column = ActiveCell.Column And cel.Row > fr.Row And cel.Row < fr.Row + fr.Rows.Count Then
+            If Not cel.EntireRow.Hidden Then
+                k = wtNorm(cel.Value)
+                If Not ex.Exists(k) Then
+                    ex.Add k, cel.Text
+                    If ex.Count <= 3 Then exShow = exShow & IIf(Len(exShow) > 0, ", ", "") & cel.Text
+                End If
+            End If
+        End If
+    Next cel
+    If ex.Count = 0 Then GoTo NoData
+    If ex.Count > 3 Then exShow = exShow & "  외 " & Format$(ex.Count - 3, "#,##0") & "개"
+
+    '--- 남길 값 = 그 열의 값 중 뺄 값이 아닌 것 전부 ---
+    Set colRg = fr.Columns(fld).Offset(1, 0).Resize(fr.Rows.Count - 1, 1)
+    v = colRg.Value
+    Set keep = CreateObject("Scripting.Dictionary"): keep.CompareMode = 0
+    total = colRg.Rows.Count
+    If Not IsArray(v) Then
+        Dim one(1 To 1, 1 To 1) As Variant
+        one(1, 1) = v: v = one
+    End If
+    For r = 1 To UBound(v, 1)
+        If Not ex.Exists(wtNorm(v(r, 1))) Then
+            If Len(CStr(v(r, 1))) = 0 Then
+                hasBlank = True
+            Else
+                tx = colRg.Cells(r, 1).Text
+                If Not keep.Exists(tx) Then keep.Add tx, 1
+            End If
+        End If
+    Next r
+    If keep.Count = 0 And Not hasBlank Then
+        MsgBox "이 열에는 고른 값 말고 다른 값이 없습니다.", vbInformation, title
+        Exit Sub
+    End If
+
+    ReDim crit(0 To keep.Count - IIf(hasBlank, 0, 1))
+    i = 0
+    For Each k In keep.Keys
+        crit(i) = CStr(k): i = i + 1
+    Next k
+    If hasBlank Then crit(i) = "="   ' 빈 칸도 남긴다
+
+    Application.ScreenUpdating = False
+    fr.AutoFilter Field:=fld, Criteria1:=crit, Operator:=xlFilterValues
+    Application.ScreenUpdating = True
+    n = 표시된행수(fr)
+
+    Application.StatusBar = fr.Cells(1, fld).Text & " 에서 " & exShow & "  빼고 필터  ·  남은 행 " & _
+                            Format$(n, "#,##0") & "건 (전체 " & Format$(total, "#,##0") & "건)  ·  아직 아무것도 지우지 않았습니다  ·  해제는 같은 키"
+    상태표시줄예약
+    Exit Sub
+
+NoData:
+    MsgBox "뺄 값이 있는 데이터 칸을 선택한 뒤 실행해주세요.", vbExclamation, title
+    Exit Sub
+Fail:
+    Application.ScreenUpdating = True
+    MsgBox "필터를 걸지 못했습니다." & vbCrLf & _
+           "오류 " & Err.Number & ": " & Err.Description, vbExclamation, title
+End Sub

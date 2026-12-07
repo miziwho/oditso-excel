@@ -2,7 +2,7 @@ Attribute VB_Name = "mod_WorkTools"
 Option Explicit
 
 '============================================================
-'  Excel Work Tools  v1.2.0   (2026-12-05)
+'  Excel Work Tools  v1.2.1   (2026-12-07)
 '  A single module, for PERSONAL.XLSB only
 '
 '  Install : in the VBE, use [Import File] to add this one file,
@@ -52,13 +52,14 @@ Option Explicit
 '    Ctrl+Alt+B    Column Headers to Row Data (unpivot)
 '    Ctrl+Alt+H    Find by Header (many values at once, v1.2)
 '    Ctrl+Alt+L    Make List ('a', 'b', 'c', v1.2)
+'    Ctrl+Alt+Shift+Z  Filter Out Selected Values (v1.2.1)
 '    (automatic)   asks about the open password when a saved file is closed
 '============================================================
 
 Private Const FORMAT_BRUSH_SECONDS As Long = 40
-Public Const TOOL_VERSION As String = "1.2.0"
-Public Const TOOL_VERSION_DATE As String = "2026-12-05"
-Public Const BUILD_TIME As String = "2026-12-05 21:00"
+Public Const TOOL_VERSION As String = "1.2.1"
+Public Const TOOL_VERSION_DATE As String = "2026-12-07"
+Public Const BUILD_TIME As String = "2026-12-07 18:00"
 Public Const AUTHOR As String = "SH"
 Public Const SITE As String = "oditso.com"
 
@@ -214,10 +215,8 @@ Private Const WT_CRIT_ROWS As Long = 3
 
 
 Private wtHfUndoOn As Boolean
-Private wtHfUndoRg As Range
-Private wtHfUndoColor As Variant
-Private wtHfUndoIdx As Variant
 Private wtHfAddedAF As Object
+Private wtHfUndoList As Collection
 
 Public wtLsRange As Range
 
@@ -323,6 +322,7 @@ Public Sub RegisterShortcuts()
     Application.OnKey "^%b", p & "Unpivot"
     Application.OnKey "^%h", p & "FindByHeader"
     Application.OnKey "^%l", p & "MakeList"
+    Application.OnKey "^%+z", p & "FilterOutSelected"
     Application.OnKey "^%g", p & "SubtotalCount"
     Err.Clear
     On Error GoTo 0
@@ -376,6 +376,7 @@ Public Sub UnregisterShortcuts()
     Application.OnKey "^%g"
     Application.OnKey "^%h"
     Application.OnKey "^%l"
+    Application.OnKey "^%+z"
     Err.Clear
     On Error GoTo 0
 End Sub
@@ -1570,6 +1571,7 @@ Public Sub MacroLauncher()
 
     AddMenuItem cb, "Turn filter on / off", "ToggleAutoFilter", "Ctrl+Shift+A", True
     AddMenuItem cb, "Filter by Selected Cells", "FilterBySelectedValue", "Ctrl+Shift+Z"
+    AddMenuItem cb, "Filter Out Selected Values", "FilterOutSelected", "Ctrl+Alt+Shift+Z"
     AddMenuItem cb, "Find by Header (many values at once)", "FindByHeader", "Ctrl+Alt+H"
     AddMenuItem cb, "Run Advanced Filter", "AdvancedFilter", "Ctrl+Shift+F"
     AddMenuItem cb, "Set Up Advanced Filter Criteria", "BuildCriteriaBlock", "Ctrl+Shift+R"
@@ -2769,6 +2771,7 @@ Private Function CheatSheetText() As String
     s = s & "[ Filter ]" & vbLf
     s = s & "Ctrl+Shift+A    Filter On / Off" & vbLf
     s = s & "Ctrl+Shift+Z    Filter by selected cells  (press again to clear those columns)" & vbLf
+    s = s & "Ctrl+Alt+Shift+Z  Filter Out Selected Values  (filter only, nothing deleted / again to clear)" & vbLf
     s = s & "Ctrl+Alt+H      Find by Header  (copy a list of values, pick a column)" & vbLf
     s = s & "Ctrl+Shift+F    Run Advanced Filter  (press again to clear)" & vbLf
     s = s & "Ctrl+Shift+R    Set Up Criteria Columns  (click in the table, preview first)" & vbLf
@@ -9681,7 +9684,7 @@ Private Function wtListRange(ByVal ws As Worksheet, ByRef how As Long) As Range
     how = 0
     Set rg = wtNamedRange(ws, WT_LIST_NAME)
     If Not rg Is Nothing Then
-        ' follow rows added below (same header row and width only)
+        ' follow rows added below (also when columns were added)
         On Error Resume Next
         Set cr = rg.Cells(1, 1).CurrentRegion
         Err.Clear
@@ -9689,7 +9692,7 @@ Private Function wtListRange(ByVal ws As Worksheet, ByRef how As Long) As Range
         Set crit = wtNamedRange(ws, WT_CRIT_NAME)
         If Not cr Is Nothing Then
             If cr.Row = rg.Row And cr.Column = rg.Column And _
-               cr.Columns.Count = rg.Columns.Count And cr.Rows.Count > rg.Rows.Count Then
+               cr.Columns.Count >= rg.Columns.Count And cr.Rows.Count > rg.Rows.Count Then
                 If crit Is Nothing Then
                     Set rg = cr
                 ElseIf Intersect(cr, crit) Is Nothing Then
@@ -9739,7 +9742,8 @@ Private Function wtCritRange(ByVal ws As Worksheet, ByVal data As Range) As Rang
     If Not hdr Is Nothing Then
         Set hdr = hdr.Rows(1)
         lastR = hdr.Row
-        For r = hdr.Row + 1 To hdr.Row + 200
+        ' no limit on criteria rows - read until the first blank row (tens of thousands are fine)
+        For r = hdr.Row + 1 To ws.Rows.Count
             If Application.CountA(ws.Range(ws.Cells(r, hdr.Column), _
                                   ws.Cells(r, hdr.Column + hdr.Columns.Count - 1))) = 0 Then Exit For
             lastR = r
@@ -9751,7 +9755,6 @@ Private Function wtCritRange(ByVal ws As Worksheet, ByVal data As Range) As Rang
     ' older files : accept the block below only if every header matches and it is small
     Set rg = CriteriaBlock(ws, data)
     If rg Is Nothing Then Exit Function
-    If rg.Rows.Count > 50 Then Exit Function
     If Application.CountA(rg.Rows(1)) = 0 Then Exit Function
     If Not CheckHeaders(data, rg, bad) Then Exit Function
     Set wtCritRange = rg
@@ -9782,7 +9785,9 @@ Private Function wtShowBox(ByVal rg As Range) As Shape
     On Error Resume Next
     ActiveWindow.ScrollRow = Application.Max(1, rg.Row - 2)
     ActiveWindow.ScrollColumn = Application.Max(1, rg.Column - 1)
-    Set shp = rg.Worksheet.Shapes.AddShape(msoShapeRectangle, rg.Left - 1, rg.Top - 1, rg.Width + 2, rg.Height + 2)
+    ' shapes have a size limit, so a very long table gets a box over the top 150,000pt (about 10,000 rows)
+    Set shp = rg.Worksheet.Shapes.AddShape(msoShapeRectangle, rg.Left - 1, rg.Top - 1, _
+              Application.Min(rg.Width + 2, 150000), Application.Min(rg.Height + 2, 150000))
     If Not shp Is Nothing Then
         shp.Name = "WT_PreviewBox"
         shp.Fill.Visible = msoFalse
@@ -10093,6 +10098,7 @@ Public Sub AdvancedFilter()
 
     Application.StatusBar = "Advanced filter on  ，  list " & data.Address(False, False) & _
                             "  criteria " & crit.Address(False, False) & _
+                            " (" & Format$(crit.Rows.Count - 1, "#,##0") & " rows)" & _
                             "  result " & Format$(n, "#,##0") & " rows  ，  press Ctrl+Shift+F again to clear"
     ScheduleStatusClear
     Exit Sub
@@ -10266,11 +10272,8 @@ Public Sub FindByHeader()
     ' values on the clipboard are put in the box ahead of time
     v = wtSplitValues(wtClipText())
     If Not IsEmpty(v) Then
-        If UBound(v) - LBound(v) < 5000 Then
-            For i = LBound(v) To UBound(v)
-                txt = txt & IIf(Len(txt) > 0, vbCrLf, "") & CStr(v(i))
-            Next i
-        End If
+        ' put them all in at once, no limit (fast even for tens of thousands)
+        txt = Join(v, vbCrLf)
     End If
 
     On Error Resume Next
@@ -10298,12 +10301,14 @@ Public Function wtHfSearch(ByVal tbl As Range, ByVal col As Long, ByVal vals As 
                            ByRef nFound As Long, ByRef hitRows As Long, _
                            ByRef missList As String, ByRef nMiss As Long) As Boolean
     Dim ws As Worksheet
-    Dim colRg As Range, hits As Range, fr As Range
+    Dim colRg As Range, fr As Range
     Dim want As Object, found As Object, texts As Object
     Dim v As Variant, k As Variant, r As Long, i As Long
     Dim crit() As String
     Dim lo As Object
     Dim one(1 To 1, 1 To 1) As Variant
+    Dim hitIdx() As Long, nHit As Long, b As Long, bRg As Range
+    ReDim hitIdx(1 To 1024)
 
     nFound = 0: hitRows = 0: missList = "": nMiss = 0
     Set ws = tbl.Worksheet
@@ -10328,7 +10333,9 @@ Public Function wtHfSearch(ByVal tbl As Range, ByVal col As Long, ByVal vals As 
             If mode = "F" Then
                 If Not texts.Exists(colRg.Cells(r, 1).Text) Then texts.Add colRg.Cells(r, 1).Text, 1
             Else
-                If hits Is Nothing Then Set hits = tbl.Rows(r + 1) Else Set hits = Union(hits, tbl.Rows(r + 1))
+                nHit = nHit + 1
+                If nHit > UBound(hitIdx) Then ReDim Preserve hitIdx(1 To UBound(hitIdx) * 2)
+                hitIdx(nHit) = r + 1
             End If
         End If
     Next r
@@ -10375,9 +10382,17 @@ Public Function wtHfSearch(ByVal tbl As Range, ByVal col As Long, ByVal vals As 
         Next k
         fr.AutoFilter Field:=col + tbl.Column - fr.Column, Criteria1:=crit, Operator:=xlFilterValues
     Else
-        wtHfUndoOn = False
-        If hits.Cells.CountLarge <= 200000 Then wtHfSaveColors hits
-        hits.Interior.Color = RGB(255, 235, 156)
+        ' colour rows in batches of 100 (fast for tens of thousands); original colours are saved for undo with no limit
+        Set wtHfUndoList = New Collection
+        wtHfUndoOn = True
+        For b = 1 To nHit
+            If bRg Is Nothing Then Set bRg = tbl.Rows(hitIdx(b)) Else Set bRg = Union(bRg, tbl.Rows(hitIdx(b)))
+            If b Mod 100 = 0 Or b = nHit Then
+                wtHfSaveColors bRg
+                bRg.Interior.Color = RGB(255, 235, 156)
+                Set bRg = Nothing
+            End If
+        Next b
         If wtHfUndoOn Then
             On Error Resume Next
             Application.OnUndo "Undo Find by Header colours", MacroPrefix() & "wtHfUndo"
@@ -10387,6 +10402,128 @@ Public Function wtHfSearch(ByVal tbl As Range, ByVal col As Long, ByVal vals As 
     End If
     Application.ScreenUpdating = True
     wtHfSearch = True
+End Function
+
+Public Function wtHfToSheet(ByVal tbl As Range, ByVal col As Long, ByVal vals As Variant) As String
+    ' matching rows to a new sheet : in the order pasted, the searched value first, a (none) row for values not found. The original sheet is not touched.
+    Dim src As Variant, idx As Object, k As Variant, coll As Collection
+    Dim nCols As Long, r As Long, c As Long, i As Long, outR As Long, nOut As Long
+    Dim nHit As Long, nMiss As Long, missRows As Collection
+    Dim outV() As Variant, ws As Worksheet, nm As String, base As String, n As Long
+    Dim it As Variant
+
+    nCols = tbl.Columns.Count
+    src = tbl.Value
+    If Not IsArray(src) Then wtHfToSheet = "": Exit Function
+
+    ' search-column value -> list of rows
+    Set idx = CreateObject("Scripting.Dictionary"): idx.CompareMode = 1
+    For r = 2 To UBound(src, 1)
+        k = wtNorm(src(r, col))
+        If Not idx.Exists(k) Then
+            Set coll = New Collection
+            idx.Add k, coll
+        End If
+        idx(k).Add r
+    Next r
+
+    ' count output rows
+    nOut = 0
+    For i = LBound(vals) To UBound(vals)
+        k = wtNorm(vals(i))
+        If idx.Exists(k) Then nOut = nOut + idx(k).Count Else nOut = nOut + 1
+    Next i
+
+    ReDim outV(1 To nOut + 1, 1 To nCols + 1)
+    outV(1, 1) = "Searched value"
+    For c = 1 To nCols
+        outV(1, c + 1) = src(1, c)
+    Next c
+    Set missRows = New Collection
+    outR = 1
+    For i = LBound(vals) To UBound(vals)
+        k = wtNorm(vals(i))
+        If idx.Exists(k) Then
+            nHit = nHit + 1
+            For Each it In idx(k)
+                outR = outR + 1
+                outV(outR, 1) = wtKeepText(vals(i))
+                For c = 1 To nCols
+                    outV(outR, c + 1) = wtKeepText(src(it, c))
+                Next c
+            Next it
+        Else
+            nMiss = nMiss + 1
+            outR = outR + 1
+            outV(outR, 1) = wtKeepText(vals(i))
+            outV(outR, col + 1) = "(none)"
+            missRows.Add outR
+        End If
+    Next i
+
+    ' sheet name : Found_header (adds (2), (3) ... if taken)
+    base = "Found_" & CStr(src(1, col))
+    For Each it In Array("\", "/", "?", "*", "[", "]", ":")
+        base = Replace(base, it, "")
+    Next it
+    base = Left$(base, 26)
+    nm = base: n = 1
+    Do While wtSheetExists(tbl.Worksheet.Parent, nm)
+        n = n + 1
+        nm = base & " (" & n & ")"
+    Loop
+
+    Application.ScreenUpdating = False
+    Set ws = tbl.Worksheet.Parent.Worksheets.Add(After:=tbl.Worksheet)
+    ws.Name = nm
+    ' take column formats and widths from the original table
+    For c = 1 To nCols
+        ws.Columns(c + 1).ColumnWidth = tbl.Columns(c).ColumnWidth
+        If tbl.Rows.Count > 1 Then
+            If tbl.Cells(2, c).NumberFormat <> "@" Then ws.Cells(2, c + 1).Resize(nOut, 1).NumberFormat = tbl.Cells(2, c).NumberFormat
+        End If
+    Next c
+    ws.Cells(1, 1).Resize(nOut + 1, nCols + 1).Value = outV
+    With ws.Cells(1, 1).Resize(1, nCols + 1)
+        .Font.Bold = True
+        .Interior.Color = RGB(242, 242, 242)
+    End With
+    ws.Cells(1, 1).Interior.Color = RGB(255, 235, 156)
+    For Each it In missRows
+        With ws.Cells(it, 1).Resize(1, nCols + 1)
+            .Font.Color = RGB(192, 0, 0)
+        End With
+    Next it
+    ws.Columns(1).AutoFit
+    ws.Activate
+    ActiveWindow.FreezePanes = False
+    ws.Cells(2, 1).Select
+    ActiveWindow.FreezePanes = True
+    ws.Cells(1, 1).Select
+    Application.ScreenUpdating = True
+
+    wtHfToSheet = "New sheet '" & nm & "' made  ，  found " & nHit & _
+                  "  (" & Format$(nOut - nMiss, "#,##0") & " rows)  ，  not found " & nMiss & " (red rows)"
+End Function
+
+Private Function wtKeepText(ByVal v As Variant) As Variant
+    ' keep text numbers (00123) and text starting with = as they are
+    If VarType(v) = vbString Then
+        If Len(v) > 0 Then
+            If IsNumeric(v) Or Left$(v, 1) = "=" Or Left$(v, 1) = "+" Or Left$(v, 1) = "-" Then
+                wtKeepText = "'" & v
+                Exit Function
+            End If
+        End If
+    End If
+    wtKeepText = v
+End Function
+
+Private Function wtSheetExists(ByVal wb As Workbook, ByVal nm As String) As Boolean
+    Dim s As Object
+    For Each s In wb.Sheets
+        If StrComp(s.Name, nm, vbTextCompare) = 0 Then wtSheetExists = True: Exit Function
+    Next s
 End Function
 
 Public Sub wtHfClearFilter(ByVal tbl As Range)
@@ -10433,9 +10570,19 @@ Fail:
 End Function
 
 Private Sub wtHfSaveColors(ByVal rg As Range)
+    ' save one batch's original colours; if it is all 'no fill' just mark it (most common, fastest)
     Dim c As Range, i As Long, n As Long
     Dim vC() As Variant, vI() As Variant
+    Dim itm(1 To 3) As Variant
     On Error GoTo Fail
+    Set itm(1) = rg
+    If Not IsNull(rg.Interior.ColorIndex) Then
+        If rg.Interior.ColorIndex = xlColorIndexNone Then
+            itm(2) = Empty: itm(3) = Empty
+            wtHfUndoList.Add itm
+            Exit Sub
+        End If
+    End If
     n = rg.Cells.CountLarge
     ReDim vC(1 To n): ReDim vI(1 To n)
     i = 0
@@ -10444,32 +10591,38 @@ Private Sub wtHfSaveColors(ByVal rg As Range)
         vC(i) = c.Interior.Color
         vI(i) = c.Interior.ColorIndex
     Next c
-    Set wtHfUndoRg = rg
-    wtHfUndoColor = vC
-    wtHfUndoIdx = vI
-    wtHfUndoOn = True
+    itm(2) = vC: itm(3) = vI
+    wtHfUndoList.Add itm
     Exit Sub
 Fail:
     wtHfUndoOn = False
 End Sub
 
 Public Sub wtHfUndo()
-    Dim rg As Range, c As Range, i As Long
+    Dim it As Variant, rg As Range, c As Range, i As Long
     If Not wtHfUndoOn Then Exit Sub
+    If wtHfUndoList Is Nothing Then Exit Sub
     On Error Resume Next
-    Set rg = wtHfUndoRg
-    If rg Is Nothing Then Exit Sub
     Application.ScreenUpdating = False
-    For Each c In rg.Cells
-        i = i + 1
-        If wtHfUndoIdx(i) = xlColorIndexNone Then
-            c.Interior.ColorIndex = xlColorIndexNone
+    For Each it In wtHfUndoList
+        Set rg = it(1)
+        If IsEmpty(it(2)) Then
+            rg.Interior.ColorIndex = xlColorIndexNone
         Else
-            c.Interior.Color = wtHfUndoColor(i)
+            i = 0
+            For Each c In rg.Cells
+                i = i + 1
+                If it(3)(i) = xlColorIndexNone Then
+                    c.Interior.ColorIndex = xlColorIndexNone
+                Else
+                    c.Interior.Color = it(2)(i)
+                End If
+            Next c
         End If
-    Next c
+    Next it
     Application.ScreenUpdating = True
     wtHfUndoOn = False
+    Set wtHfUndoList = Nothing
     Err.Clear
     On Error GoTo 0
 End Sub
@@ -10551,6 +10704,8 @@ Public Function wtLsBuild(ByRef n As Long, ByRef nSkip As Long) As String
     Set d = CreateObject("Scripting.Dictionary")
     d.CompareMode = 0
 
+    Dim parts() As String
+    ReDim parts(1 To rg.Cells.CountLarge)
     For Each c In rg.Cells
         If c.EntireRow.Hidden Or c.EntireColumn.Hidden Then
             ' cells hidden by a filter are skipped
@@ -10563,11 +10718,15 @@ Public Function wtLsBuild(ByRef n As Long, ByRef nSkip As Long) As String
             Else
                 If Not d.Exists(t) Then d.Add t, 1
                 If Len(q) > 0 Then t = q & Replace(t, q, q & q) & q
-                s = s & IIf(n > 0, sep, "") & t
                 n = n + 1
+                parts(n) = t
             End If
         End If
     Next c
+    If n > 0 Then
+        ReDim Preserve parts(1 To n)
+        s = Join(parts, sep)
+    End If
     If wtLsParen() Then s = "(" & s & ")"
     wtLsBuild = s
 End Function
@@ -10580,12 +10739,10 @@ Public Sub MakeList()
         MsgBox "Select the cells to turn into a list, then run it.", vbExclamation, title
         Exit Sub
     End If
-    If Selection.Cells.CountLarge > 100000 Then
-        MsgBox "The selection is too large. (100,000 cells or fewer)", vbExclamation, title
-        Exit Sub
-    End If
     If Selection.Cells.CountLarge > 1 Then
-        Set wtLsRange = Selection
+        ' no count limit; a whole-column pick only reads the used area
+        Set wtLsRange = Intersect(Selection, ActiveSheet.UsedRange)
+        If wtLsRange Is Nothing Then Set wtLsRange = ActiveCell
     Else
         ' one cell picked : take the values running down from it
         If Len(CStr(ActiveCell.Offset(1, 0).Formula)) > 0 Then
@@ -10633,3 +10790,142 @@ Public Function wtLsCopy(Optional ByVal tb As Object = Nothing) As Boolean
         InputBox "Automatic copy failed. Copy this yourself (Ctrl+C).", "Make List", Replace(s, vbCrLf, " ")
     End If
 End Function
+
+
+'============================================================
+'  Filter Out Selected Values (Ctrl+Alt+Shift+Z)  -  the opposite of Ctrl+Shift+Z
+'  It only filters. Nothing is deleted.
+'============================================================
+Public Sub FilterOutSelected()
+    Dim title As String
+    Dim ws As Worksheet, sel As Range, cel As Range
+    Dim lo As Object, fr As Range, tbl As Range
+    Dim fld As Long, r As Long, total As Long, n As Long
+    Dim ex As Object, keep As Object, exShow As String
+    Dim v As Variant, tx As Variant, colRg As Range
+    Dim crit() As String, i As Long, k As Variant
+    Dim hasBlank As Boolean, isOn As Boolean
+
+    title = "Filter Out Selected Values"
+    If ActiveWorkbook Is Nothing Then Exit Sub
+    If TypeName(ActiveSheet) <> "Worksheet" Or TypeName(Selection) <> "Range" Then
+        MsgBox "Select the cells with the values to leave out, then run it.", vbExclamation, title
+        Exit Sub
+    End If
+    Set ws = ActiveSheet
+    Set sel = Selection
+
+    On Error GoTo Fail
+    '--- filter range : table / current AutoFilter / the table under the cursor ---
+    On Error Resume Next
+    Set lo = ActiveCell.ListObject
+    Err.Clear
+    On Error GoTo Fail
+    If Not lo Is Nothing Then
+        If Not lo.ShowAutoFilter Then lo.ShowAutoFilter = True
+        Set fr = lo.Range
+    Else
+        If ws.AutoFilterMode Then
+            If Not Intersect(ActiveCell, ws.AutoFilter.Range) Is Nothing Then Set fr = ws.AutoFilter.Range
+        End If
+        If fr Is Nothing Then
+            Set tbl = SkipNonHeaderRows(ActiveCell.CurrentRegion)
+            If tbl Is Nothing Then GoTo NoData
+            If tbl.Rows.Count < 2 Then GoTo NoData
+            If ws.AutoFilterMode Then
+                On Error Resume Next
+                ws.ShowAllData
+                Err.Clear
+                On Error GoTo Fail
+                ws.AutoFilterMode = False
+            End If
+            tbl.AutoFilter
+            Set fr = ws.AutoFilter.Range
+        End If
+    End If
+
+    fld = ActiveCell.Column - fr.Column + 1
+    If fld < 1 Or fld > fr.Columns.Count Or ActiveCell.Row <= fr.Row Then
+        MsgBox "Select data cells inside the filter range." & vbCrLf & _
+               "Filter range : " & fr.Address(False, False), vbExclamation, title
+        Exit Sub
+    End If
+
+    '--- this column is already filtered : clear just this column (toggle) ---
+    isOn = False
+    On Error Resume Next
+    If lo Is Nothing Then isOn = ws.AutoFilter.Filters(fld).On Else isOn = lo.AutoFilter.Filters(fld).On
+    Err.Clear
+    On Error GoTo Fail
+    If isOn Then
+        fr.AutoFilter Field:=fld
+        Application.StatusBar = fr.Cells(1, fld).Text & " column filter cleared."
+        ScheduleStatusClear
+        Exit Sub
+    End If
+
+    '--- values to leave out : the picked cells in the cursor's column (visible only) ---
+    Set ex = CreateObject("Scripting.Dictionary"): ex.CompareMode = 1
+    For Each cel In sel.Cells
+        If cel.Column = ActiveCell.Column And cel.Row > fr.Row And cel.Row < fr.Row + fr.Rows.Count Then
+            If Not cel.EntireRow.Hidden Then
+                k = wtNorm(cel.Value)
+                If Not ex.Exists(k) Then
+                    ex.Add k, cel.Text
+                    If ex.Count <= 3 Then exShow = exShow & IIf(Len(exShow) > 0, ", ", "") & cel.Text
+                End If
+            End If
+        End If
+    Next cel
+    If ex.Count = 0 Then GoTo NoData
+    If ex.Count > 3 Then exShow = exShow & " and " & Format$(ex.Count - 3, "#,##0") & " more"
+
+    '--- values to keep = every value in the column that is not left out ---
+    Set colRg = fr.Columns(fld).Offset(1, 0).Resize(fr.Rows.Count - 1, 1)
+    v = colRg.Value
+    Set keep = CreateObject("Scripting.Dictionary"): keep.CompareMode = 0
+    total = colRg.Rows.Count
+    If Not IsArray(v) Then
+        Dim one(1 To 1, 1 To 1) As Variant
+        one(1, 1) = v: v = one
+    End If
+    For r = 1 To UBound(v, 1)
+        If Not ex.Exists(wtNorm(v(r, 1))) Then
+            If Len(CStr(v(r, 1))) = 0 Then
+                hasBlank = True
+            Else
+                tx = colRg.Cells(r, 1).Text
+                If Not keep.Exists(tx) Then keep.Add tx, 1
+            End If
+        End If
+    Next r
+    If keep.Count = 0 And Not hasBlank Then
+        MsgBox "This column has no other values.", vbInformation, title
+        Exit Sub
+    End If
+
+    ReDim crit(0 To keep.Count - IIf(hasBlank, 0, 1))
+    i = 0
+    For Each k In keep.Keys
+        crit(i) = CStr(k): i = i + 1
+    Next k
+    If hasBlank Then crit(i) = "="   ' keep blanks too
+
+    Application.ScreenUpdating = False
+    fr.AutoFilter Field:=fld, Criteria1:=crit, Operator:=xlFilterValues
+    Application.ScreenUpdating = True
+    n = VisibleRowCount(fr)
+
+    Application.StatusBar = fr.Cells(1, fld).Text & " : left out " & exShow & " " & _
+                            Format$(n, "#,##0") & " rows left (of " & Format$(total, "#,##0") & ")  ，  nothing deleted  ，  same keys again to clear"
+    ScheduleStatusClear
+    Exit Sub
+
+NoData:
+    MsgBox "Select data cells with the values to leave out, then run it.", vbExclamation, title
+    Exit Sub
+Fail:
+    Application.ScreenUpdating = True
+    MsgBox "Could not apply the filter." & vbCrLf & _
+           "Error " & Err.Number & ": " & Err.Description, vbExclamation, title
+End Sub

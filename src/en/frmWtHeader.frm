@@ -26,6 +26,7 @@ Private WithEvents btnFind As MSForms.CommandButton
 Private WithEvents btnClear As MSForms.CommandButton
 Private WithEvents btnClose As MSForms.CommandButton
 Private WithEvents btnCopyMiss As MSForms.CommandButton
+Private WithEvents btnSheet As MSForms.CommandButton
 Private lblCount As MSForms.Label
 Private lblResult As MSForms.Label
 Private txtMiss As MSForms.TextBox
@@ -106,6 +107,8 @@ Private Sub UserForm_Initialize()
     Set btnCopyMiss = AddButton("btnCopyMiss", "Copy not found", 414, 302, 104)
     btnCopyMiss.Visible = False
 
+    Set btnSheet = AddButton("btnSheet", "To new sheet (in order)", 12, 362, 136)
+    btnSheet.ControlTipText = "In the order pasted; values not found get a (none) row. The original sheet is untouched."
     Set btnFind = AddButton("btnFind", "Find (Ctrl+Enter)", 254, 362, 92)
     btnFind.Default = False
     btnFind.Font.Bold = True
@@ -240,6 +243,29 @@ Private Sub btnCopyMiss_Click()
     If wtCopyText(mMiss, txtMiss) Then
         lblResult.Caption = "Copied the values not found. Paste with Ctrl+V."
     End If
+End Sub
+
+Private Sub btnSheet_Click()
+    Dim v As Variant, col As Long, msg As String
+    v = Values()
+    If IsEmpty(v) Then
+        lblResult.Caption = "Put the values to find in the box on the right."
+        Exit Sub
+    End If
+    col = lstHdr.ListIndex + 1
+    If col < 1 Then
+        lblResult.Caption = "Pick the column to search on the left."
+        Exit Sub
+    End If
+    On Error GoTo Fail
+    msg = wtHfToSheet(mTbl, col, v)
+    lblResult.Caption = msg
+    lblResult.ForeColor = RGB(0, 51, 153)
+    Exit Sub
+Fail:
+    Application.ScreenUpdating = True
+    lblResult.Caption = "Could not make the sheet : " & Err.Description
+    lblResult.ForeColor = RGB(192, 0, 0)
 End Sub
 
 Private Sub btnClose_Click()
