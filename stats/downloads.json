@@ -726,7 +726,41 @@
           "v1.0.0/8.Window.Switcher_Alt+Spacebar.exe": 4
         }
       }
+    },
+    {
+      "date": "2026-12-09",
+      "at": "2026-12-09T01:16:58Z",
+      "excel": {
+        "total": 19,
+        "en": 9,
+        "ko": 10,
+        "assets": {
+          "v1.2.1-en/ExcelWorkTools_v1.2.1_EN.zip": 2,
+          "v1.2.1/oditso-excel-v1.2.1.zip": 1,
+          "v1.2.0-en/ExcelWorkTools_v1.2.0_EN.zip": 1,
+          "v1.2.0/oditso-excel-v1.2.0.zip": 2,
+          "v1.1.0-en/ExcelWorkTools_v1.1.0_EN.zip": 6,
+          "v1.1.0/oditso-excel-v1.1.0.zip": 5,
+          "v1.0.0/default.xlsm": 1,
+          "v1.0.0/PERSONAL.XLSB": 1
+        }
+      },
+      "window-switcher": {
+        "total": 44,
+        "en": 0,
+        "ko": 44,
+        "assets": {
+          "v1.0.0/1.Window.Switcher_Alt+Spacebar.exe": 20,
+          "v1.0.0/2.Window.Switcher_Alt+Spacebar.exe": 3,
+          "v1.0.0/3.Window.Switcher_Alt+Spacebar.exe": 3,
+          "v1.0.0/4.Window.Switcher_Alt+Spacebar.exe": 3,
+          "v1.0.0/5.Window.Switcher_Alt+Spacebar.exe": 4,
+          "v1.0.0/6.Window.Switcher_Alt+Spacebar.exe": 4,
+          "v1.0.0/7.Window.Switcher_Alt+Spacebar.exe": 3,
+          "v1.0.0/8.Window.Switcher_Alt+Spacebar.exe": 4
+        }
+      }
     }
   ],
-  "갱신": "2026-12-08T04:18:36Z"
+  "갱신": "2026-12-09T01:16:58Z"
 }
