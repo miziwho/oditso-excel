@@ -1,12 +1,12 @@
 ================================================================
-  Excel Work Tools  v1.2.1        oditso.com
-  42 everyday Excel jobs, one shortcut each.
+  Excel Work Tools  v1.2.2        oditso.com
+  45 everyday Excel jobs, one shortcut each.
 ================================================================
 
 WHAT IS IN THIS FOLDER
   Install.xlsm                       the installer
   PERSONAL.XLSB                      the tools (the installer copies this)
-  Excel_Work_Tools_v1.2_Guide.html   full guide - open it in your browser
+  Excel_Work_Tools_v1.2.2_Guide.html  full guide - open it in your browser
   Practice_WorkTools.xlsx            practice sheets to try the shortcuts
   INSTALL.txt                        this file
 
@@ -32,7 +32,7 @@ INSTALL  (3 steps, about 2 minutes)
 FIRST THINGS TO TRY
 ----------------------------------------------------------------
   Ctrl+Shift+M   the Work Tools menu. You do not need to learn all
-                 42 shortcuts - everything can be run from here.
+                 45 shortcuts - everything can be run from here.
 
   Ctrl+Shift+K   shows the shortcut list on the right of the sheet.
                  Press it again to hide it.

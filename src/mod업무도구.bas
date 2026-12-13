@@ -2,7 +2,7 @@ Attribute VB_Name = "mod업무도구"
 Option Explicit
 
 '============================================================
-'  Excel 업무도구  v1.2.1   (2026-12-07)
+'  Excel 업무도구  v1.2.2   (2026-12-13)
 '  PERSONAL.XLSB 전용 단일 모듈
 '
 '  설치 : VBE에서 [파일 가져오기]로 이 파일 하나만 넣고,
@@ -36,7 +36,7 @@ Option Explicit
 '    Ctrl+Shift+K  단축키 목록 붙이기 / 지우기
 '    Ctrl+Shift+L  다중 VLOOKUP (여러 건을 옆으로 펼치기)
 '    Ctrl+Alt+F    값으로 찾기 (계산 결과 기준)
-'    Ctrl+Shift+1  수식 아래로 채우기
+'    Ctrl+Shift+1  같은 수식 그대로 아래로
 '    Ctrl+Shift+2  인덱스 열 삽입
 '    Ctrl+Shift+3  표 끝까지 선택 (빈 칸 무시)
 '    Ctrl+Shift+4  위 칸 값으로 빈 칸 채우기
@@ -45,7 +45,7 @@ Option Explicit
 '    Ctrl+Alt+Z    가운데 정렬 / 기본 (토글)
 '    Ctrl+Alt+S    선택 영역의 가운데로 (병합 없이)
 '    Ctrl+Alt+A    빠른 채우기 (Ctrl+E 업그레이드, 표 끝까지)
-'    Ctrl+Alt+Q    자동 채우기 (1,2,3 / 월,화,수 패턴, 표 끝까지)
+'    Ctrl+Alt+Q    패턴 채우기 (1,2,3 / 월,화,수 패턴, 표 끝까지)
 '    Ctrl+Alt+E    머리글 위 행 제거
 '    Ctrl+Alt+X    서식 복사 / 붙여넣기 (한 키로 번갈아)
 '    Ctrl+Alt+D    두 열 대조 (양방향, 목록에 있는지)
@@ -53,13 +53,16 @@ Option Explicit
 '    Ctrl+Alt+H    머리글로 찾기 (여러 값 한 번에, v1.2)
 '    Ctrl+Alt+L    목록 만들기 ('a', 'b', 'c', v1.2)
 '    Ctrl+Alt+Shift+Z  선택한 값 빼고 필터 (v1.2.1)
+'    Ctrl+Alt+P    색칠된 행만 필터 (v1.2.2)
+'    Ctrl+Alt+Shift+P  색칠된 칸 전부 필터 (v1.2.2)
+'    Ctrl+Shift+9  숨김 모두 풀기 (v1.2.2)
 '    (자동)        저장된 파일을 닫을 때 열기암호 확인
 '============================================================
 
 Private Const 서식복사_유지초 As Long = 40
-Public Const 도구버전 As String = "1.2.1"
-Public Const 도구버전일자 As String = "2026-12-07"
-Public Const 빌드시각 As String = "2026-12-07 18:00"
+Public Const 도구버전 As String = "1.2.2"
+Public Const 도구버전일자 As String = "2026-12-08"
+Public Const 빌드시각 As String = "2026-12-08 08:30"
 Public Const 제작자 As String = "SH"
 Public Const 배포처 As String = "oditso.com"
 
@@ -217,6 +220,9 @@ Private Const WT_CRIT_ROWS As Long = 3
 Private wtHfUndoOn As Boolean
 Private wtHfAddedAF As Object
 Private wtHfUndoList As Collection
+Private wtUhSheet As Worksheet
+Private wtUhR As Collection
+Private wtUhC As Collection
 
 Public wtLsRange As Range
 
@@ -323,6 +329,9 @@ Public Sub 단축키등록()
     Application.OnKey "^%h", p & "머리글로찾기"
     Application.OnKey "^%l", p & "목록만들기"
     Application.OnKey "^%+z", p & "선택값빼고필터"
+    Application.OnKey "^+9", p & "숨김모두풀기"
+    Application.OnKey "^%p", p & "색칠된행필터"
+    Application.OnKey "^%+p", p & "색칠된칸전부필터"
     Application.OnKey "^%g", p & "개수넣기"
     Err.Clear
     On Error GoTo 0
@@ -377,6 +386,9 @@ Public Sub 단축키해제()
     Application.OnKey "^%h"
     Application.OnKey "^%l"
     Application.OnKey "^%+z"
+    Application.OnKey "^+9"
+    Application.OnKey "^%p"
+    Application.OnKey "^%+p"
     Err.Clear
     On Error GoTo 0
 End Sub
@@ -788,8 +800,13 @@ Public Sub 상태표시줄정리()
 End Sub
 
 Private Sub 상태표시줄예약()
+    Static t As Date
+    ' v1.2.2: 앞 기능이 걸어 둔 지우기 예약을 취소하고 새로 건다 (새 안내가 4초 동안 보이도록)
     On Error Resume Next
-    Application.OnTime Now + TimeSerial(0, 0, 4), 접두어() & "상태표시줄정리"
+    If t > 0 Then Application.OnTime t, 접두어() & "상태표시줄정리", , False
+    Err.Clear
+    t = Now + TimeSerial(0, 0, 4)
+    Application.OnTime t, 접두어() & "상태표시줄정리"
     Err.Clear
     On Error GoTo 0
 End Sub
@@ -1550,9 +1567,10 @@ Public Sub 매크로런처()
     메뉴항목 cb, "서식 복사 / 붙여넣기", "서식복사", "Ctrl+Alt+X"
     메뉴항목 cb, "선택 영역의 가운데로 (병합 없이)", "가운데걸치기", "Ctrl+Alt+S"
     메뉴항목 cb, "빠른 채우기 (Ctrl+E 업그레이드)", "빠른채우기", "Ctrl+Alt+A"
-    메뉴항목 cb, "자동 채우기 (1,2,3 / 월,화,수 패턴)", "자동채우기", "Ctrl+Alt+Q"
+    메뉴항목 cb, "패턴 채우기 (1,2,3 / 월,화,수 이어서)", "자동채우기", "Ctrl+Alt+Q"
     메뉴항목 cb, "위 칸 값으로 빈 칸 채우기", "위칸채우기", "Ctrl+Shift+4"
-    메뉴항목 cb, "수식 아래로 채우기", "수식채우기", "Ctrl+Shift+1"
+    메뉴항목 cb, "숨김 모두 풀기 (행·열)", "숨김모두풀기", "Ctrl+Shift+9"
+    메뉴항목 cb, "같은 수식 그대로 아래로", "수식채우기", "Ctrl+Shift+1"
     메뉴항목 cb, "인덱스 열 삽입 (No)", "인덱스열", "Ctrl+Shift+2"
     메뉴항목 cb, "표 끝까지 선택", "끝까지선택", "Ctrl+Shift+3"
     메뉴항목 cb, "머리글 위 행 제거", "머리글위제거", "Ctrl+Alt+E"
@@ -1572,6 +1590,8 @@ Public Sub 매크로런처()
     메뉴항목 cb, "필터 켜기 / 끄기", "자동필터", "Ctrl+Shift+A", True
     메뉴항목 cb, "선택한 셀 값으로 필터", "선택값으로필터", "Ctrl+Shift+Z"
     메뉴항목 cb, "선택한 값 빼고 필터", "선택값빼고필터", "Ctrl+Alt+Shift+Z"
+    메뉴항목 cb, "색칠된 행만 필터 (중복 색)", "색칠된행필터", "Ctrl+Alt+P"
+    메뉴항목 cb, "색칠된 칸 전부 필터", "색칠된칸전부필터", "Ctrl+Alt+Shift+P"
     메뉴항목 cb, "머리글로 찾기 (여러 값 한 번에)", "머리글로찾기", "Ctrl+Alt+H"
     메뉴항목 cb, "고급필터 실행", "고급필터", "Ctrl+Shift+F"
     메뉴항목 cb, "고급필터 조건 열 세팅", "조건블록만들기", "Ctrl+Shift+R"
@@ -2750,9 +2770,10 @@ Private Function 치트시트내용() As String
     s = s & "Ctrl+Shift+H    시트 일괄정리  (모든 시트 A1으로, 확대 100%)" & vbLf & vbLf
     s = s & "[ 채우기 · 선택 ]" & vbLf
     s = s & "Ctrl+Alt+A      빠른 채우기  (Ctrl+E 업그레이드, 범위 지정 없이 표 끝까지)" & vbLf
-    s = s & "Ctrl+Alt+Q      자동 채우기  (1,2,3 / 월,화,수 패턴을 표 끝까지)" & vbLf
-    s = s & "Ctrl+Shift+1    수식 아래로 채우기  (표 끝까지)" & vbLf
+    s = s & "Ctrl+Alt+Q      패턴 채우기  (1,2 → 3,4,5… 두 칸 이상 선택)" & vbLf
+    s = s & "Ctrl+Shift+1    같은 수식 그대로 아래로  (수식 칸에서, 표 끝까지)" & vbLf
     s = s & "Ctrl+Shift+4    위 칸 값으로 빈 칸 채우기  (병합 푼 표 정리)" & vbLf
+    s = s & "Ctrl+Shift+9    숨김 모두 풀기  (행·열 / 범위를 선택하면 그 안만)" & vbLf
     s = s & "Ctrl+Shift+2    인덱스 열 삽입  (No, =ROW()-머리글행)" & vbLf
     s = s & "Ctrl+Shift+3    표 끝까지 선택  (빈 칸 무시)" & vbLf
     s = s & "Ctrl+Alt+E      머리글 위 행 제거  (내보내기 전 정리)" & vbLf
@@ -2772,6 +2793,8 @@ Private Function 치트시트내용() As String
     s = s & "Ctrl+Shift+A    필터 켜기 / 끄기" & vbLf
     s = s & "Ctrl+Shift+Z    선택한 셀 값으로 필터  (다시 누르면 그 열만 해제)" & vbLf
     s = s & "Ctrl+Alt+Shift+Z  선택한 값 빼고 필터  (필터만, 지우지 않음 / 다시 누르면 해제)" & vbLf
+    s = s & "Ctrl+Alt+P      색칠된 행만 필터  (중복 색 여러 개를 한 번에 / 다시 누르면 해제)" & vbLf
+    s = s & "Ctrl+Alt+Shift+P  색칠된 칸 전부 필터  (손으로 칠한 색까지 / 다시 누르면 해제)" & vbLf
     s = s & "Ctrl+Alt+H      머리글로 찾기  (값 목록을 복사해 두고, 열 골라 한 번에)" & vbLf
     s = s & "Ctrl+Shift+F    고급필터 실행  (다시 누르면 해제)" & vbLf
     s = s & "Ctrl+Shift+R    고급필터 조건 열 세팅  (표 안을 클릭하고, 미리보기 후 진행)" & vbLf
@@ -3125,7 +3148,7 @@ Public Sub 조건열되돌리기()
         For c = 1 To rng.Columns.Count
             With rng.Cells(r, c)
                 .NumberFormat = mCondN(r, c)
-                .Formula = mCondF(r, c)
+                If Len(CStr(mCondF(r, c))) = 0 Then .ClearContents Else .Formula = mCondF(r, c)
                 If mCondI(r, c) = xlColorIndexNone Then
                     .Interior.ColorIndex = xlColorIndexNone
                 Else
@@ -4699,7 +4722,7 @@ Private Function 색팔레트() As Variant
 End Function
 
 '============================================================
-'  수식 아래로 채우기 (Ctrl+Shift+1)
+'  같은 수식 그대로 아래로 (Ctrl+Shift+1)
 '============================================================
 Public Sub 수식채우기()
     Dim ws As Worksheet
@@ -4715,33 +4738,42 @@ Public Sub 수식채우기()
 
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
-        MsgBox "워크시트에서 실행해주세요.", vbExclamation, "수식 아래로 채우기"
+        MsgBox "워크시트에서 실행해주세요.", vbExclamation, "같은 수식 그대로 아래로"
         Exit Sub
     End If
     Set ws = ActiveSheet
 
     If TypeName(Selection) <> "Range" Then
-        MsgBox "수식이 있는 칸을 선택한 뒤 실행해주세요.", vbExclamation, "수식 아래로 채우기"
+        MsgBox "수식이 있는 칸을 선택한 뒤 실행해주세요.", vbExclamation, "같은 수식 그대로 아래로"
         Exit Sub
     End If
 
     Set sel = Selection
     If sel.Areas.Count > 1 Then
         MsgBox "떨어져 있는 여러 범위는 한 번에 처리할 수 없습니다.", _
-               vbExclamation, "수식 아래로 채우기"
+               vbExclamation, "같은 수식 그대로 아래로"
         Exit Sub
     End If
     If sel.Rows.Count > 1 Then
         MsgBox "한 행만 선택해주세요." & vbCrLf & _
                "여러 열을 가로로 선택하면 각 열마다 아래로 채웁니다.", _
-               vbExclamation, "수식 아래로 채우기"
+               vbExclamation, "같은 수식 그대로 아래로"
         Exit Sub
+    End If
+    ' v1.2.2: 수식 바로 아래 빈 칸에서 눌렀으면 위의 수식을 기준으로
+    Dim 위로옮김 As Boolean, hf As Variant
+    If sel.Row > 1 Then
+        If Application.CountA(sel) = 0 Then
+            hf = sel.Offset(-1, 0).HasFormula
+            If IsNull(hf) Then hf = True
+            If hf Then Set sel = sel.Offset(-1, 0): 위로옮김 = True
+        End If
     End If
 
     '--- 표 끝 행 찾기 ---
     Set blk = 소계행제외(sel.Cells(1, 1).CurrentRegion)
     If blk Is Nothing Then
-        MsgBox "표를 찾지 못했습니다.", vbExclamation, "수식 아래로 채우기"
+        MsgBox "표를 찾지 못했습니다.", vbExclamation, "같은 수식 그대로 아래로"
         Exit Sub
     End If
     끝행 = blk.Row + blk.Rows.Count - 1
@@ -4749,23 +4781,48 @@ Public Sub 수식채우기()
     If 끝행 <= sel.Row Then
         MsgBox "아래로 채울 행이 없습니다." & vbCrLf & _
                "표 마지막 행에 있거나 표를 찾지 못했습니다.", _
-               vbExclamation, "수식 아래로 채우기"
+               vbExclamation, "같은 수식 그대로 아래로"
         Exit Sub
     End If
 
     '--- 아래에 이미 값이 있으면 확인 ---
+    '--- v1.2.2: 필터·숨기기로 가려진 행이 있으면 먼저 묻기 ---
+    Dim 보이는만 As Boolean, 가려진행 As Long, 보이는칸 As Range, 대상 As Range, ar As Range
+    Set 보이는칸 = wtVisCells(ws.Range(ws.Cells(sel.Row + 1, sel.Column), ws.Cells(끝행, sel.Column)))
+    If 보이는칸 Is Nothing Then 가려진행 = 끝행 - sel.Row Else 가려진행 = (끝행 - sel.Row) - 보이는칸.Cells.Count
+    If 가려진행 > 0 Then
+        Select Case MsgBox("필터나 숨기기로 가려진 행이 " & Format$(가려진행, "#,##0") & "행 있습니다." & vbCrLf & vbCrLf & _
+                  "[예]  보이는 행만 채우기  (가려진 행은 그대로)" & vbCrLf & _
+                  "[아니요]  가려진 행까지 전체 채우기" & vbCrLf & _
+                  "[취소]  그만두기", vbYesNoCancel + vbQuestion, "같은 수식 그대로 아래로")
+        Case vbYes
+            If 보이는칸 Is Nothing Then
+                MsgBox "채울 보이는 행이 없습니다.", vbExclamation, "같은 수식 그대로 아래로"
+                Exit Sub
+            End If
+            보이는만 = True
+        Case vbNo
+        Case Else
+            Exit Sub
+        End Select
+    End If
+
     덮어쓸행 = 0
     For Each c In sel.Cells
-        덮어쓸행 = 덮어쓸행 + Application.CountA(ws.Range(ws.Cells(sel.Row + 1, c.Column), _
+        If 보이는만 Then
+            덮어쓸행 = 덮어쓸행 + Application.CountA(Intersect(보이는칸.EntireRow, c.EntireColumn))
+        Else
+            덮어쓸행 = 덮어쓸행 + Application.CountA(ws.Range(ws.Cells(sel.Row + 1, c.Column), _
                                                           ws.Cells(끝행, c.Column)))
+        End If
     Next c
 
     If 덮어쓸행 > 0 Then
         If MsgBox("아래쪽에 이미 값이 " & Format$(덮어쓸행, "#,##0") & "칸 있습니다." & vbCrLf & _
                   "덮어쓸까요?" & vbCrLf & vbCrLf & _
-                  "채울 범위 : " & (sel.Row + 1) & "행 ~ " & 끝행 & "행" & vbCrLf & _
+                  "채울 범위 : " & (sel.Row + 1) & "행 ~ " & 끝행 & "행" & IIf(보이는만, " (보이는 행만)", "") & vbCrLf & _
                   "Ctrl+Z 로 되돌릴 수 있습니다.", _
-                  vbOKCancel + vbExclamation, "수식 아래로 채우기") = vbCancel Then Exit Sub
+                  vbOKCancel + vbExclamation, "같은 수식 그대로 아래로") = vbCancel Then Exit Sub
     End If
 
     oldScreen = Application.ScreenUpdating
@@ -4785,7 +4842,15 @@ Public Sub 수식채우기()
 
     ' 서식은 건드리지 않고 수식/값만 채운다 (FillDown 은 서식까지 복사)
     For Each c In sel.Cells
-        ws.Range(ws.Cells(sel.Row, c.Column), ws.Cells(끝행, c.Column)).Formula = c.Formula
+        If 보이는만 Then
+            ' 보이는 칸에만, 상대 참조가 맞도록 R1C1 로 넣는다
+            Set 대상 = Intersect(보이는칸.EntireRow, c.EntireColumn)
+            For Each ar In 대상.Areas
+                ar.FormulaR1C1 = c.FormulaR1C1
+            Next ar
+        Else
+            ws.Range(ws.Cells(sel.Row, c.Column), ws.Cells(끝행, c.Column)).Formula = c.Formula
+        End If
         채운수 = 채운수 + 1
     Next c
 
@@ -4799,7 +4864,7 @@ Public Sub 수식채우기()
         On Error GoTo Fail
     End If
 
-    Application.StatusBar = "열 " & 채운수 & "개를 " & (sel.Row + 1) & "행 ~ " & 끝행 & "행까지 채웠습니다." & _
+    Application.StatusBar = "열 " & 채운수 & "개를 " & (sel.Row + 1) & "행 ~ " & 끝행 & "행까지 채웠습니다." & IIf(보이는만, "  (보이는 행만)", "") & IIf(위로옮김, "  (바로 위 수식 기준)", "") & _
                             IIf(mCondOn, "  |  Ctrl+Z 로 되돌리기", "")
     상태표시줄예약
     Exit Sub
@@ -4810,7 +4875,7 @@ Fail:
     Application.Calculation = oldCalc
     Application.ScreenUpdating = oldScreen
     MsgBox "채우지 못했습니다." & vbCrLf & _
-           "오류 " & errNo & ": " & errDesc, vbExclamation, "수식 아래로 채우기"
+           "오류 " & errNo & ": " & errDesc, vbExclamation, "같은 수식 그대로 아래로"
 End Sub
 
 '============================================================
@@ -8379,7 +8444,7 @@ Public Sub 대조B토글60()
 End Sub
 
 '============================================================
-'  자동 채우기 (Ctrl+Alt+Q)
+'  패턴 채우기 (Ctrl+Alt+Q)  (v1.2.2: '자동 채우기'에서 이름 바꿈)
 '    1,2,3 / 월,화,수 / 날짜 같은 패턴을 인식해 표 끝까지 늘린다.
 '    씨앗이 2칸 이상이어야 패턴을 읽는다. (Excel 자동 채우기와 같음)
 '============================================================
@@ -8397,28 +8462,35 @@ Public Sub 자동채우기()
 
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
-        MsgBox "워크시트에서 실행해주세요.", vbExclamation, "자동 채우기"
+        MsgBox "워크시트에서 실행해주세요.", vbExclamation, "패턴 채우기"
         Exit Sub
     End If
     Set ws = ActiveSheet
 
     If TypeName(Selection) <> "Range" Then
-        MsgBox "씨앗이 될 칸을 선택한 뒤 실행해주세요.", vbExclamation, "자동 채우기"
+        MsgBox "씨앗이 될 칸을 선택한 뒤 실행해주세요.", vbExclamation, "패턴 채우기"
         Exit Sub
     End If
 
     Set sel = Selection
     If sel.Areas.Count > 1 Then
         MsgBox "떨어져 있는 여러 범위는 한 번에 처리할 수 없습니다.", _
-               vbExclamation, "자동 채우기"
+               vbExclamation, "패턴 채우기"
         Exit Sub
+    End If
+    ' v1.2.2: 한 줄만 고르면 패턴이 없어 같은 값이 복사된다 - 먼저 알려 준다
+    If sel.Rows.Count = 1 Then
+        If MsgBox("1칸만 선택하면 패턴 없이 같은 값이 복사됩니다." & vbCrLf & vbCrLf & _
+                  "1, 2 처럼 두 칸 이상을 선택하면 3, 4, 5 … 로 이어 갑니다." & vbCrLf & _
+                  "수식을 그대로 내리려면 Ctrl+Shift+1 이 편합니다." & vbCrLf & vbCrLf & _
+                  "[예] 그대로 복사     [아니요] 그만두기", vbYesNo + vbQuestion, "패턴 채우기") = vbNo Then Exit Sub
     End If
 
     On Error GoTo Fail
 
     Set blk = 소계행제외(sel.Cells(1, 1).CurrentRegion)
     If blk Is Nothing Then
-        MsgBox "표를 찾지 못했습니다.", vbExclamation, "자동 채우기"
+        MsgBox "표를 찾지 못했습니다.", vbExclamation, "패턴 채우기"
         Exit Sub
     End If
 
@@ -8426,7 +8498,7 @@ Public Sub 자동채우기()
     If 끝행 <= sel.Row + sel.Rows.Count - 1 Then
         MsgBox "아래로 채울 행이 없습니다." & vbCrLf & _
                "표 마지막 행에 있거나 표를 찾지 못했습니다.", _
-               vbExclamation, "자동 채우기"
+               vbExclamation, "패턴 채우기"
         Exit Sub
     End If
 
@@ -8448,7 +8520,7 @@ Public Sub 자동채우기()
                   "덮어쓸까요?" & vbCrLf & vbCrLf & _
                   "채울 범위 : " & (sel.Row + sel.Rows.Count) & "행 ~ " & 끝행 & "행" & vbCrLf & _
                   "Ctrl+Z 로 되돌릴 수 있습니다.", _
-                  vbOKCancel + vbExclamation, "자동 채우기") = vbCancel Then Exit Sub
+                  vbOKCancel + vbExclamation, "패턴 채우기") = vbCancel Then Exit Sub
     End If
 
     oldScreen = Application.ScreenUpdating
@@ -8468,7 +8540,7 @@ Public Sub 자동채우기()
 
     If mCondOn Then
         On Error Resume Next
-        Application.OnUndo "자동 채우기 취소", 접두어() & "조건열되돌리기"
+        Application.OnUndo "패턴 채우기 취소", 접두어() & "조건열되돌리기"
         Err.Clear
         On Error GoTo Fail
     End If
@@ -8488,7 +8560,7 @@ Fail:
     MsgBox "채우지 못했습니다." & vbCrLf & _
            "오류 " & errNo & ": " & errDesc & vbCrLf & vbCrLf & _
            "패턴을 읽으려면 씨앗이 2칸 이상이어야 합니다.", _
-           vbExclamation, "자동 채우기"
+           vbExclamation, "패턴 채우기"
 End Sub
 
 '--- 머리글 위 행 제거 : 되돌리기용 보관 ---
@@ -8569,7 +8641,7 @@ Public Sub 머리글위되돌리기()
         For c = 1 To mDelCols
             With ws.Cells(r, c)
                 .NumberFormat = mDelN(r, c)
-                .Formula = mDelF(r, c)
+                If Len(CStr(mDelF(r, c))) = 0 Then .ClearContents Else .Formula = mDelF(r, c)
                 If mDelI(r, c) = xlColorIndexNone Then
                     .Interior.ColorIndex = xlColorIndexNone
                 Else
@@ -8608,6 +8680,10 @@ Public Sub 빠른채우기()
     Dim 안내 As String
     Dim 채운범위 As Range
     Dim 결과값 As Variant
+    Dim 원본값 As Variant
+    Dim 원표 As Range
+    Dim c As Long, 끝후보 As Long, 빈행수 As Long
+    Dim 빈행 As Boolean
     Dim oldScreen As Boolean
     Dim oldCalc As Long
     Dim errNo As Long, errDesc As String
@@ -8630,7 +8706,8 @@ Public Sub 빠른채우기()
 
     On Error GoTo Fail
 
-    Set blk = 소계행제외(커서.CurrentRegion)
+    Set 원표 = 커서.CurrentRegion
+    Set blk = 소계행제외(원표)
     If blk Is Nothing Then
         MsgBox "표를 찾지 못했습니다." & vbCrLf & _
                "옆 열에 데이터가 있어야 규칙을 읽을 수 있습니다.", _
@@ -8639,17 +8716,42 @@ Public Sub 빠른채우기()
     End If
 
     끝행 = blk.Row + blk.Rows.Count - 1
+    ' v1.2.2: 중간에 빈 행이 있어도 표 끝까지 - 옆 열들의 진짜 마지막 행
+    For c = blk.Column To blk.Column + blk.Columns.Count - 1
+        If c <> 열 Then
+            끝후보 = ws.Cells(ws.Rows.Count, c).End(xlUp).Row
+            If 끝후보 > 끝행 Then 끝행 = 끝후보
+        End If
+    Next c
     If 끝행 < 시작행 Then
         MsgBox "채울 행이 없습니다.", vbExclamation, "빠른 채우기"
         Exit Sub
     End If
+    ' v1.2.2: 예시 칸 위에서 눌렀으면 바로 아래 빈 칸부터 (예시를 덮어쓰지 않게)
+    If Len(CStr(ws.Cells(시작행, 열).Value)) > 0 Then
+        For r = 시작행 To 끝행
+            If Len(CStr(ws.Cells(r, 열).Value)) = 0 Then Exit For
+        Next r
+        If r > 끝행 Then
+            MsgBox "이 열은 표 끝까지 이미 채워져 있습니다." & vbCrLf & _
+                   "다시 채우려면 채울 칸을 지운 뒤 예시 아래 빈 칸에서 실행해주세요.", vbInformation, "빠른 채우기"
+            Exit Sub
+        End If
+        시작행 = r
+        Set 커서 = ws.Cells(r, 열)
+    End If
 
     '--- 커서 위쪽에 예시가 몇 칸 있는지 ---
     예시행 = 0
-    For r = 시작행 - 1 To blk.Row Step -1
+    ' v1.2.2: 실제 칸을 따라 올라간다 (머리글 없이 숫자로 시작하는 표도 예시를 찾게)
+    For r = 시작행 - 1 To 원표.Row Step -1
         If Len(CStr(ws.Cells(r, 열).Value)) = 0 Then Exit For
         예시행 = 예시행 + 1
     Next r
+    ' 맨 위 머리글은 예시로 세지 않는다 (머리글 행뿐이면 그대로 예시로 쓴다)
+    If 예시행 > 1 And 시작행 - 예시행 = 원표.Row And 원표.Rows.Count >= 2 Then
+        If Not 머리글행아님(원표, 1) Then 예시행 = 예시행 - 1
+    End If
 
     If 예시행 = 0 Then
         MsgBox "커서 바로 위에 예시가 없습니다." & vbCrLf & vbCrLf & _
@@ -8697,18 +8799,39 @@ Public Sub 빠른채우기()
     Err.Clear
     On Error GoTo Fail
 
-    ' 실제로 채워졌는지 세어 본다
-    For r = 시작행 To 끝행
-        If Len(CStr(ws.Cells(r, 열).Value)) > 0 Then 채운수 = 채운수 + 1
-    Next r
-
+    ' v1.2.2: 결과 정리 - 옆 열이 모두 빈 행은 비워 두고, 글자(001 등)는 글자 그대로 둔다.
     ' FlashFill 은 Excel 내장 동작이라 되돌리기 스택을 자기 것으로 덮어쓴다.
     ' 채워진 값을 VBA 로 다시 써서 스택 주인을 되돌린다.
-    If 채운수 > 0 Then
-        Set 채운범위 = ws.Range(ws.Cells(시작행, 열), ws.Cells(끝행, 열))
-        결과값 = 채운범위.Value
-        채운범위.Value = 결과값
+    Set 채운범위 = ws.Range(ws.Cells(시작행, 열), ws.Cells(끝행, 열))
+    결과값 = 채운범위.Value
+    If Not IsArray(결과값) Then
+        Dim 한칸 As Variant
+        ReDim 한칸(1 To 1, 1 To 1)
+        한칸(1, 1) = 결과값
+        결과값 = 한칸
     End If
+    원본값 = ws.Range(ws.Cells(시작행, blk.Column), ws.Cells(끝행, blk.Column + blk.Columns.Count - 1)).Value
+    If Not IsArray(원본값) Then
+        ReDim 한칸(1 To 1, 1 To 1)
+        한칸(1, 1) = 원본값
+        원본값 = 한칸
+    End If
+    For r = 1 To UBound(결과값, 1)
+        빈행 = True
+        For c = 1 To UBound(원본값, 2)
+            If c <> 열 - blk.Column + 1 Then
+                If Len(CStr(원본값(r, c))) > 0 Then 빈행 = False: Exit For
+            End If
+        Next c
+        If 빈행 And UBound(원본값, 2) > 1 Then
+            결과값(r, 1) = Empty
+            빈행수 = 빈행수 + 1
+        Else
+            결과값(r, 1) = 글자보존(결과값(r, 1))
+            If Len(CStr(결과값(r, 1))) > 0 Then 채운수 = 채운수 + 1
+        End If
+    Next r
+    채운범위.Value = 결과값
 
     Application.Calculation = oldCalc
     Application.ScreenUpdating = oldScreen
@@ -8731,6 +8854,7 @@ Public Sub 빠른채우기()
 
     Application.StatusBar = "예시 " & 예시행 & "칸을 보고 " & 시작행 & "행 ~ " & 끝행 & _
                             "행을 채웠습니다.  (" & Format$(채운수, "#,##0") & "칸)" & _
+                            IIf(빈행수 > 0, "  |  빈 행 " & Format$(빈행수, "#,##0") & "줄은 비워 둠", "") & _
                             IIf(mCondOn, "  |  Ctrl+Z 로 되돌리기", "")
     상태표시줄예약
     Exit Sub
@@ -8743,6 +8867,18 @@ Fail:
     MsgBox "채우지 못했습니다." & vbCrLf & _
            "오류 " & errNo & ": " & errDesc, vbExclamation, "빠른 채우기"
 End Sub
+
+'------------------------------------------------------------
+' 빠른 채우기 결과가 글자면 글자 그대로 (001 -> 1, 날짜 변환 막기)
+'------------------------------------------------------------
+Private Function 글자보존(ByVal v As Variant) As Variant
+    Dim s As String
+    글자보존 = v
+    If VarType(v) <> vbString Then Exit Function
+    s = v
+    If Len(s) = 0 Then Exit Function
+    If IsNumeric(s) Or IsDate(s) Or InStr("=+-'@", Left$(s, 1)) > 0 Then 글자보존 = "'" & s
+End Function
 
 '============================================================
 '  서식 복사 / 붙여넣기 (Ctrl+Alt+X)
@@ -9104,7 +9240,7 @@ Public Sub 행비교되돌리기()
     Else
         Set 결과범위 = ws.Range(mDifResAddr)
         For i = 1 To 결과범위.Rows.Count
-            결과범위.Cells(i, 1).Formula = mDifRes(i)
+            If Len(CStr(mDifRes(i))) = 0 Then 결과범위.Cells(i, 1).ClearContents Else 결과범위.Cells(i, 1).Formula = mDifRes(i)
         Next i
     End If
 
@@ -9593,6 +9729,17 @@ Private Sub wtDropName(ByVal ws As Worksheet, ByVal nm As String)
     On Error GoTo 0
 End Sub
 
+' 보이는 칸만 (한 칸짜리 범위도 안전하게). 하나도 없으면 Nothing
+Private Function wtVisCells(ByVal rg As Range) As Range
+    If rg.Cells.Count = 1 Then
+        If Not rg.EntireRow.Hidden And Not rg.EntireColumn.Hidden Then Set wtVisCells = rg
+        Exit Function
+    End If
+    On Error Resume Next
+    Set wtVisCells = rg.SpecialCells(xlCellTypeVisible)
+    On Error GoTo 0
+End Function
+
 Private Function wtIsEmptyRange(ByVal rg As Range, ByVal ignore As Range) As Boolean
     Dim c As Range
     wtIsEmptyRange = True
@@ -9954,6 +10101,18 @@ End Sub
 '------------------------------------------------------------
 '  고급필터 실행 (Ctrl+Shift+F) - v1.2
 '------------------------------------------------------------
+Private Function wtFHint(ByVal crit As Range) As String
+    ' 조건이 한 열뿐이고 값이 1,000개 넘으면 Ctrl+Alt+H 를 알려 준다 (안내만, 동작은 그대로)
+    Dim c As Long, used As Long
+    On Error GoTo Done
+    If crit.Rows.Count - 1 <= 1000 Then Exit Function
+    For c = 1 To crit.Columns.Count
+        If Application.CountA(crit.Columns(c)) > 1 Then used = used + 1
+    Next c
+    If used = 1 Then wtFHint = "   ·   ★ 한 열 값 목록이면 Ctrl+Alt+H 가 훨씬 빠릅니다 (못 찾은 값도 알려 줌)"
+Done:
+End Function
+
 Public Sub 고급필터()
     Dim ws As Worksheet
     Dim data As Range, crit As Range
@@ -10038,7 +10197,8 @@ Public Sub 고급필터()
     Application.StatusBar = "고급필터 적용  ·  목록 " & data.Address(False, False) & _
                             "  조건 " & crit.Address(False, False) & _
                             " (" & Format$(crit.Rows.Count - 1, "#,##0") & "줄)" & _
-                            "  결과 " & Format$(n, "#,##0") & "건  ·  해제는 Ctrl+Shift+F 한 번 더"
+                            "  결과 " & Format$(n, "#,##0") & "건  ·  해제는 Ctrl+Shift+F 한 번 더" & _
+                            wtFHint(crit)
     상태표시줄예약
     Exit Sub
 
@@ -10322,8 +10482,9 @@ Public Function wtHfSearch(ByVal tbl As Range, ByVal col As Long, ByVal vals As 
         fr.AutoFilter Field:=col + tbl.Column - fr.Column, Criteria1:=crit, Operator:=xlFilterValues
     Else
         ' 행을 100개씩 묶어 칠한다 (수만 행도 빠르게). 되돌리기용 원래 색은 개수 제한 없이 저장
-        Set wtHfUndoList = New Collection
-        wtHfUndoOn = True
+        ' v1.2.2: 앞서 칠한 것도 같이 되돌릴 수 있게 이어서 쌓는다
+        If wtHfUndoList Is Nothing Then Set wtHfUndoList = New Collection: wtHfUndoOn = True
+        If Not wtHfUndoOn Then Set wtHfUndoList = New Collection: wtHfUndoOn = True
         For b = 1 To nHit
             If bRg Is Nothing Then Set bRg = tbl.Rows(hitIdx(b)) Else Set bRg = Union(bRg, tbl.Rows(hitIdx(b)))
             If b Mod 100 = 0 Or b = nHit Then
@@ -10537,13 +10698,18 @@ Fail:
     wtHfUndoOn = False
 End Sub
 
+Public Function wtHfCanUndo() As Boolean
+    If wtHfUndoOn Then wtHfCanUndo = Not (wtHfUndoList Is Nothing)
+End Function
+
 Public Sub wtHfUndo()
-    Dim it As Variant, rg As Range, c As Range, i As Long
+    Dim it As Variant, rg As Range, c As Range, i As Long, k As Long
     If Not wtHfUndoOn Then Exit Sub
     If wtHfUndoList Is Nothing Then Exit Sub
     On Error Resume Next
     Application.ScreenUpdating = False
-    For Each it In wtHfUndoList
+    For k = wtHfUndoList.Count To 1 Step -1
+        it = wtHfUndoList(k)
         Set rg = it(1)
         If IsEmpty(it(2)) Then
             rg.Interior.ColorIndex = xlColorIndexNone
@@ -10558,7 +10724,7 @@ Public Sub wtHfUndo()
                 End If
             Next c
         End If
-    Next it
+    Next k
     Application.ScreenUpdating = True
     wtHfUndoOn = False
     Set wtHfUndoList = Nothing
@@ -10862,6 +11028,409 @@ Public Sub 선택값빼고필터()
 
 NoData:
     MsgBox "뺄 값이 있는 데이터 칸을 선택한 뒤 실행해주세요.", vbExclamation, title
+    Exit Sub
+Fail:
+    Application.ScreenUpdating = True
+    MsgBox "필터를 걸지 못했습니다." & vbCrLf & _
+           "오류 " & Err.Number & ": " & Err.Description, vbExclamation, title
+End Sub
+
+'------------------------------------------------------------
+' 숨김 모두 풀기 (Ctrl+Shift+9)
+'   칸 하나 선택 = 시트 전체 / 범위 선택 = 그 안만 (엑셀 기본 Ctrl+Shift+9 대신)
+'------------------------------------------------------------
+Public Sub 숨김모두풀기()
+    Dim title As String, ws As Worksheet, scope As Range, ar As Range
+    Dim fRows As Collection, rowSpans As Collection, colSpans As Collection
+    Dim hidR As Collection, hidC As Collection, skip As Collection
+    Dim lo As Object, it As Variant, sp As Variant, a As Range, vis As Range
+    Dim hasF As Boolean, clearF As Boolean, nR As Long, nC As Long
+    Dim c As Long, s As Long, vc As Long, prev As Long, scopeTx As String
+
+    title = "숨김 모두 풀기"
+    If ActiveWorkbook Is Nothing Then Exit Sub
+    If TypeName(ActiveSheet) <> "Worksheet" Then
+        MsgBox "워크시트에서 실행해주세요.", vbExclamation, title
+        Exit Sub
+    End If
+    Set ws = ActiveSheet
+    If TypeName(Selection) = "Range" Then
+        If Selection.Cells.CountLarge > 1 Then Set scope = Selection
+    End If
+
+    Set rowSpans = New Collection: Set colSpans = New Collection
+    If scope Is Nothing Then
+        rowSpans.Add Array(1&, ws.Rows.Count)
+        colSpans.Add Array(1&, ws.Columns.Count)
+        scopeTx = "  (시트 전체)"
+    Else
+        For Each ar In scope.Areas
+            rowSpans.Add Array(ar.Row, ar.Row + ar.Rows.Count - 1)
+            colSpans.Add Array(ar.Column, ar.Column + ar.Columns.Count - 1)
+        Next ar
+        scopeTx = "  (선택 범위 안)"
+    End If
+
+    '--- 필터가 걸린 행 범위 ---
+    Set fRows = New Collection
+    On Error Resume Next
+    If ws.AutoFilterMode Then
+        If ws.FilterMode Then fRows.Add Array(ws.AutoFilter.Range.Row, ws.AutoFilter.Range.Row + ws.AutoFilter.Range.Rows.Count - 1)
+    ElseIf ws.FilterMode Then
+        Set a = Nothing
+        Set a = ws.Names("_FilterDatabase").RefersToRange
+        If Not a Is Nothing Then fRows.Add Array(a.Row, a.Row + a.Rows.Count - 1)
+    End If
+    For Each lo In ws.ListObjects
+        If Not lo.AutoFilter Is Nothing Then
+            If lo.AutoFilter.FilterMode Then fRows.Add Array(lo.Range.Row, lo.Range.Row + lo.Range.Rows.Count - 1)
+        End If
+    Next lo
+    Err.Clear
+    On Error GoTo Fail
+
+    For Each it In fRows
+        For Each sp In rowSpans
+            If it(0) <= sp(1) And it(1) >= sp(0) Then hasF = True
+        Next sp
+    Next it
+    If hasF Then
+        Select Case MsgBox("필터로 가려진 행이 있습니다." & vbCrLf & vbCrLf & _
+                "[예]  필터 조건까지 해제하고 모두 보이기" & vbCrLf & _
+                "[아니요]  필터는 그대로 두고, 직접 숨긴 행·열만 풀기" & vbCrLf & _
+                "[취소]  그만두기" & vbCrLf & vbCrLf & _
+                "[아니요]일 때 필터 범위 안에서 손으로 숨긴 행은 그대로 남습니다.", _
+                vbYesNoCancel + vbQuestion, title)
+        Case vbYes: clearF = True
+        Case vbNo: clearF = False
+        Case Else: Exit Sub
+        End Select
+    End If
+
+    Application.ScreenUpdating = False
+
+    '--- 숨긴 열 찾기 ---
+    Set hidC = New Collection
+    For Each sp In colSpans
+        s = 0
+        For c = sp(0) To sp(1)
+            If ws.Columns(c).Hidden Then
+                If s = 0 Then s = c
+            ElseIf s > 0 Then
+                hidC.Add Array(s, c - 1): nC = nC + c - s: s = 0
+            End If
+        Next c
+        If s > 0 Then hidC.Add Array(s, CLng(sp(1))): nC = nC + CLng(sp(1)) - s + 1
+    Next sp
+
+    If clearF Then
+        On Error Resume Next
+        If ws.FilterMode Then ws.ShowAllData
+        For Each lo In ws.ListObjects
+            If Not lo.AutoFilter Is Nothing Then lo.AutoFilter.ShowAllData
+        Next lo
+        Err.Clear
+        On Error GoTo Fail
+    Else
+        Set skip = fRows
+    End If
+
+    For Each it In hidC
+        ws.Range(ws.Cells(1, CLng(it(0))), ws.Cells(1, CLng(it(1)))).EntireColumn.Hidden = False
+    Next it
+
+    '--- 숨긴 행 찾기 : 보이는 열 하나에서 보이는 칸 사이의 빈틈 ---
+    For c = 1 To ws.Columns.Count
+        If Not ws.Columns(c).Hidden Then vc = c: Exit For
+    Next c
+    Set hidR = New Collection
+    If vc > 0 Then
+        For Each sp In rowSpans
+            Set vis = wtVisCells(ws.Range(ws.Cells(CLng(sp(0)), vc), ws.Cells(CLng(sp(1)), vc)))
+            prev = CLng(sp(0)) - 1
+            If Not vis Is Nothing Then
+                For Each a In vis.Areas
+                    If a.Row > prev + 1 Then wtUhAdd hidR, prev + 1, a.Row - 1, skip
+                    If a.Row + a.Rows.Count - 1 > prev Then prev = a.Row + a.Rows.Count - 1
+                Next a
+            End If
+            If prev < CLng(sp(1)) Then wtUhAdd hidR, prev + 1, CLng(sp(1)), skip
+        Next sp
+    End If
+    For Each it In hidR
+        ws.Rows(CLng(it(0)) & ":" & CLng(it(1))).Hidden = False
+        nR = nR + CLng(it(1)) - CLng(it(0)) + 1
+    Next it
+
+    Application.ScreenUpdating = True
+
+    If nR + nC = 0 And Not clearF Then
+        Application.StatusBar = "숨긴 행·열이 없습니다." & scopeTx
+        상태표시줄예약
+        Exit Sub
+    End If
+
+    If Not clearF Then
+        Set wtUhSheet = ws: Set wtUhR = hidR: Set wtUhC = hidC
+        On Error Resume Next
+        Application.OnUndo "숨김 풀기 취소", 접두어() & "wtUhUndo"
+        Err.Clear
+    End If
+
+    Application.StatusBar = IIf(clearF, "필터 조건을 해제해 가려진 행을 모두 보이게 했습니다  ·  ", "") & _
+        "손으로 숨긴 행 " & Format$(nR, "#,##0") & "개, 열 " & Format$(nC, "#,##0") & _
+        "개를 풀었습니다" & scopeTx & _
+        IIf(clearF, "  ·  Ctrl+Z 로 되돌릴 수 없음", "  ·  Ctrl+Z 로 되돌리기")
+    상태표시줄예약
+    Exit Sub
+
+Fail:
+    Application.ScreenUpdating = True
+    MsgBox "풀지 못했습니다. 시트가 보호돼 있으면 보호를 먼저 풀어 주세요." & vbCrLf & _
+           "오류 " & Err.Number & ": " & Err.Description, vbExclamation, title
+End Sub
+
+' s~e 행을 목록에 넣되, skip 범위(필터 행)는 빼고
+Private Sub wtUhAdd(ByVal blocks As Collection, ByVal s As Long, ByVal e As Long, ByVal skip As Collection)
+    Dim it As Variant
+    If s > e Then Exit Sub
+    If Not skip Is Nothing Then
+        For Each it In skip
+            If CLng(it(0)) <= e And CLng(it(1)) >= s Then
+                wtUhAdd blocks, s, CLng(it(0)) - 1, skip
+                wtUhAdd blocks, CLng(it(1)) + 1, e, skip
+                Exit Sub
+            End If
+        Next it
+    End If
+    blocks.Add Array(s, e)
+End Sub
+
+Public Sub wtUhUndo()
+    Dim it As Variant
+    On Error Resume Next
+    If wtUhSheet Is Nothing Then Exit Sub
+    Application.ScreenUpdating = False
+    For Each it In wtUhR
+        wtUhSheet.Rows(CLng(it(0)) & ":" & CLng(it(1))).Hidden = True
+    Next it
+    For Each it In wtUhC
+        wtUhSheet.Range(wtUhSheet.Cells(1, CLng(it(0))), wtUhSheet.Cells(1, CLng(it(1)))).EntireColumn.Hidden = True
+    Next it
+    Application.ScreenUpdating = True
+End Sub
+
+'------------------------------------------------------------
+' 색칠된 행만 필터 (Ctrl+Alt+P)
+'   중복 색칠(도구 20색)된 행을 색 상관없이 한 번에. 없으면 색칠된 칸 전체.
+'   여러 열을 고르면 모든 열이 색칠된 행만. 다시 누르면 해제.
+'------------------------------------------------------------
+Public Sub 색칠된행필터()
+    wtCFRun False
+End Sub
+
+'------------------------------------------------------------
+' 색칠된 칸 전부 필터 (Ctrl+Alt+Shift+P) : 중복 색이든 손으로 칠한 색이든
+'------------------------------------------------------------
+Public Sub 색칠된칸전부필터()
+    wtCFRun True
+End Sub
+
+Private Sub wtCFRun(ByVal allMode As Boolean)
+    Dim title As String, ws As Worksheet, sel As Range, ar As Range
+    Dim lo As Object, fr As Range, tbl As Range
+    Dim cols As Object, pal As Object, k As Variant, p As Variant
+    Dim fld As Long, nOn As Long, isOn As Boolean, hdrs As String
+    Dim total As Long, r As Long, c As Long, i As Long, n As Long
+    Dim ok() As Boolean, clrOf() As Long, colRg As Range, cl As Range
+    Dim nPal As Long, nAny As Long, useAny As Boolean, anyMode As Boolean
+    Dim fx As Long, keep As Object, crit() As String, hasBlank As Boolean, tx As String
+    Dim nClr As Object, hideRg As Range, nHide As Long, nOk As Long
+
+    title = IIf(allMode, "색칠된 칸 전부 필터", "색칠된 행만 필터")
+    If ActiveWorkbook Is Nothing Then Exit Sub
+    If TypeName(ActiveSheet) <> "Worksheet" Or TypeName(Selection) <> "Range" Then
+        MsgBox "표 안의 칸을 선택한 뒤 실행해주세요.", vbExclamation, title
+        Exit Sub
+    End If
+    Set ws = ActiveSheet
+    Set sel = Selection
+
+    On Error GoTo Fail
+    '--- 필터 범위 : 표 / 이미 걸린 자동필터 / 커서가 있는 표 ---
+    On Error Resume Next
+    Set lo = ActiveCell.ListObject
+    Err.Clear
+    On Error GoTo Fail
+    If Not lo Is Nothing Then
+        If Not lo.ShowAutoFilter Then lo.ShowAutoFilter = True
+        Set fr = lo.Range
+    Else
+        If ws.AutoFilterMode Then
+            If Not Intersect(ActiveCell, ws.AutoFilter.Range) Is Nothing Then Set fr = ws.AutoFilter.Range
+        End If
+        If fr Is Nothing Then
+            Set tbl = 소계행제외(ActiveCell.CurrentRegion)
+            If tbl Is Nothing Then GoTo NoData
+            If tbl.Rows.Count < 2 Then GoTo NoData
+            If ws.AutoFilterMode Then
+                On Error Resume Next
+                ws.ShowAllData
+                Err.Clear
+                On Error GoTo Fail
+                ws.AutoFilterMode = False
+            End If
+            tbl.AutoFilter
+            Set fr = ws.AutoFilter.Range
+        End If
+    End If
+    total = fr.Rows.Count - 1
+    If total < 1 Then GoTo NoData
+
+    '--- 고른 열 (선택 영역의 열, 필터 범위 안만) ---
+    Set cols = CreateObject("Scripting.Dictionary")
+    For Each ar In sel.Areas
+        For c = ar.Column To ar.Column + ar.Columns.Count - 1
+            fld = c - fr.Column + 1
+            If fld >= 1 And fld <= fr.Columns.Count Then
+                If Not cols.Exists(fld) Then cols.Add fld, 0
+            End If
+        Next c
+    Next ar
+    If cols.Count = 0 Then
+        MsgBox "필터 범위 안의 칸을 선택해주세요." & vbCrLf & _
+               "필터 범위 : " & fr.Address(False, False), vbExclamation, title
+        Exit Sub
+    End If
+    If cols.Count > 20 Then
+        MsgBox "열을 너무 많이 골랐습니다. 색을 볼 열의 칸 하나만 선택해 주세요.", vbExclamation, title
+        Exit Sub
+    End If
+
+    '--- 고른 열이 전부 이미 걸려 있으면 푼다 (토글) ---
+    On Error Resume Next
+    For Each k In cols.Keys
+        isOn = False
+        If lo Is Nothing Then isOn = ws.AutoFilter.Filters(k).On Else isOn = lo.AutoFilter.Filters(k).On
+        If isOn Then nOn = nOn + 1
+        hdrs = hdrs & IIf(Len(hdrs) > 0, " · ", "") & fr.Cells(1, k).Text
+    Next k
+    Err.Clear
+    On Error GoTo Fail
+    If nOn = cols.Count Then
+        For Each k In cols.Keys
+            fr.AutoFilter Field:=k
+        Next k
+        Application.StatusBar = hdrs & "  열의 필터를 해제했습니다."
+        상태표시줄예약
+        Exit Sub
+    End If
+
+    '--- 색 읽기 : 중복 색(20색)이 있으면 그것만, 없으면 색칠된 칸 전체 ---
+    Set pal = CreateObject("Scripting.Dictionary")
+    For Each p In 색팔레트()
+        If Not pal.Exists(CLng(p)) Then pal.Add CLng(p), 1
+    Next p
+
+    Application.ScreenUpdating = False
+    ReDim ok(1 To total)
+    For r = 1 To total: ok(r) = True: Next r
+    Set nClr = CreateObject("Scripting.Dictionary")
+    ReDim clrOf(1 To total)
+    i = 0
+    For Each k In cols.Keys
+        i = i + 1
+        Set colRg = fr.Columns(k).Offset(1, 0).Resize(total, 1)
+        nPal = 0: nAny = 0
+        For r = 1 To total
+            Set cl = colRg.Cells(r, 1)
+            clrOf(r) = -1
+            If cl.Interior.ColorIndex <> xlColorIndexNone Then
+                clrOf(r) = cl.Interior.Color
+                nAny = nAny + 1
+                If pal.Exists(clrOf(r)) Then nPal = nPal + 1
+            End If
+        Next r
+        If nAny = 0 Then
+            Application.ScreenUpdating = True
+            MsgBox fr.Cells(1, k).Text & "  열에는 색칠된 칸이 없습니다.", vbInformation, title
+            Exit Sub
+        End If
+        useAny = allMode Or (nPal = 0)
+        If useAny And Not allMode Then anyMode = True
+        For r = 1 To total
+            If clrOf(r) = -1 Then
+                ok(r) = False
+            ElseIf Not useAny And Not pal.Exists(clrOf(r)) Then
+                ok(r) = False
+            ElseIf i = 1 And ok(r) Then
+                ' 첫 열의 색 종류 세기 (상태 표시용)
+                If nClr.Exists(clrOf(r)) Then nClr(clrOf(r)) = nClr(clrOf(r)) + 1 Else nClr.Add clrOf(r), 1
+            End If
+        Next r
+    Next k
+
+    For r = 1 To total
+        If ok(r) Then nOk = nOk + 1
+    Next r
+    If nOk = 0 Then
+        Application.ScreenUpdating = True
+        MsgBox "고른 열이 모두 색칠된 행이 없습니다.", vbInformation, title
+        Exit Sub
+    End If
+
+    '--- 남은 행의 값으로 열마다 필터 ---
+    For Each k In cols.Keys
+        Set colRg = fr.Columns(k).Offset(1, 0).Resize(total, 1)
+        Set keep = CreateObject("Scripting.Dictionary"): keep.CompareMode = 0
+        hasBlank = False
+        For r = 1 To total
+            If ok(r) Then
+                tx = colRg.Cells(r, 1).Text
+                If Len(tx) = 0 Then
+                    hasBlank = True
+                ElseIf Not keep.Exists(tx) Then
+                    keep.Add tx, 1
+                End If
+            End If
+        Next r
+        If keep.Count = 0 Then
+            fr.AutoFilter Field:=k, Criteria1:="="
+        Else
+            ReDim crit(0 To keep.Count - IIf(hasBlank, 0, 1))
+            fx = 0
+            For Each p In keep.Keys
+                crit(fx) = CStr(p): fx = fx + 1
+            Next p
+            If hasBlank Then crit(fx) = "="
+            fr.AutoFilter Field:=k, Criteria1:=crit, Operator:=xlFilterValues
+        End If
+    Next k
+
+    '--- 같은 값인데 색이 없어서 남은 행은 숨긴다 (다시 누르거나 필터 해제하면 다시 보임) ---
+    For r = 1 To total
+        If Not ok(r) Then
+            If Not fr.Rows(r + 1).Hidden Then
+                If hideRg Is Nothing Then Set hideRg = fr.Rows(r + 1) Else Set hideRg = Union(hideRg, fr.Rows(r + 1))
+                nHide = nHide + 1
+                If nHide Mod 100 = 0 Then hideRg.EntireRow.Hidden = True: Set hideRg = Nothing
+            End If
+        End If
+    Next r
+    If Not hideRg Is Nothing Then hideRg.EntireRow.Hidden = True
+    Application.ScreenUpdating = True
+
+    n = 표시된행수(fr)
+    Application.StatusBar = hdrs & "  :  " & IIf(anyMode Or allMode, "색칠된 행 ", "중복 색칠된 행 ") & _
+        Format$(n, "#,##0") & "건 (전체 " & Format$(total, "#,##0") & "건)  ·  " & nClr.Count & "가지 색" & _
+        IIf(anyMode, "  ·  중복 색이 없어 색칠된 칸 전체로 걸었습니다", "") & _
+        IIf(nHide > 0, "  ·  같은 값인데 색 없는 " & Format$(nHide, "#,##0") & "행은 숨김", "") & _
+        "  ·  아무것도 지우지 않았습니다  ·  해제는 같은 키"
+    상태표시줄예약
+    Exit Sub
+
+NoData:
+    MsgBox "데이터가 있는 표 안의 칸을 선택한 뒤 실행해주세요.", vbExclamation, title
     Exit Sub
 Fail:
     Application.ScreenUpdating = True

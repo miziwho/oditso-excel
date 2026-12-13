@@ -2,7 +2,7 @@ Attribute VB_Name = "mod_WorkTools"
 Option Explicit
 
 '============================================================
-'  Excel Work Tools  v1.2.1   (2026-12-07)
+'  Excel Work Tools  v1.2.2   (2026-12-13)
 '  A single module, for PERSONAL.XLSB only
 '
 '  Install : in the VBE, use [Import File] to add this one file,
@@ -45,7 +45,7 @@ Option Explicit
 '    Ctrl+Alt+Z    Center / Default (toggle)
 '    Ctrl+Alt+S    Center Across Selection (without merging)
 '    Ctrl+Alt+A    Flash Fill (an upgrade on Ctrl+E, to the end of the table)
-'    Ctrl+Alt+Q    Auto Fill Series (1,2,3 / Mon,Tue,Wed, to the end of the table)
+'    Ctrl+Alt+Q    Pattern Fill (1,2,3 / Mon,Tue,Wed, to the end of the table)
 '    Ctrl+Alt+E    Remove Rows Above Header
 '    Ctrl+Alt+X    Copy / Paste Formatting (one key, alternating)
 '    Ctrl+Alt+D    Compare Two Columns (both ways, is it in the list)
@@ -53,13 +53,16 @@ Option Explicit
 '    Ctrl+Alt+H    Find by Header (many values at once, v1.2)
 '    Ctrl+Alt+L    Make List ('a', 'b', 'c', v1.2)
 '    Ctrl+Alt+Shift+Z  Filter Out Selected Values (v1.2.1)
+'    Ctrl+Alt+P    Filter Coloured Rows (v1.2.2)
+'    Ctrl+Alt+Shift+P  Filter All Coloured Cells (v1.2.2)
+'    Ctrl+Shift+9  Unhide All (v1.2.2)
 '    (automatic)   asks about the open password when a saved file is closed
 '============================================================
 
 Private Const FORMAT_BRUSH_SECONDS As Long = 40
-Public Const TOOL_VERSION As String = "1.2.1"
-Public Const TOOL_VERSION_DATE As String = "2026-12-07"
-Public Const BUILD_TIME As String = "2026-12-07 18:00"
+Public Const TOOL_VERSION As String = "1.2.2"
+Public Const TOOL_VERSION_DATE As String = "2026-12-08"
+Public Const BUILD_TIME As String = "2026-12-08 08:30"
 Public Const AUTHOR As String = "SH"
 Public Const SITE As String = "oditso.com"
 
@@ -217,6 +220,9 @@ Private Const WT_CRIT_ROWS As Long = 3
 Private wtHfUndoOn As Boolean
 Private wtHfAddedAF As Object
 Private wtHfUndoList As Collection
+Private wtUhSheet As Worksheet
+Private wtUhR As Collection
+Private wtUhC As Collection
 
 Public wtLsRange As Range
 
@@ -323,6 +329,9 @@ Public Sub RegisterShortcuts()
     Application.OnKey "^%h", p & "FindByHeader"
     Application.OnKey "^%l", p & "MakeList"
     Application.OnKey "^%+z", p & "FilterOutSelected"
+    Application.OnKey "^+9", p & "UnhideAll"
+    Application.OnKey "^%p", p & "FilterColouredRows"
+    Application.OnKey "^%+p", p & "FilterAllColoured"
     Application.OnKey "^%g", p & "SubtotalCount"
     Err.Clear
     On Error GoTo 0
@@ -377,6 +386,9 @@ Public Sub UnregisterShortcuts()
     Application.OnKey "^%h"
     Application.OnKey "^%l"
     Application.OnKey "^%+z"
+    Application.OnKey "^+9"
+    Application.OnKey "^%p"
+    Application.OnKey "^%+p"
     Err.Clear
     On Error GoTo 0
 End Sub
@@ -788,8 +800,13 @@ Public Sub ClearStatusBar()
 End Sub
 
 Private Sub ScheduleStatusClear()
+    Static t As Date
+    ' v1.2.2: cancel the clear scheduled by the previous message, then schedule anew (new message stays 4 seconds)
     On Error Resume Next
-    Application.OnTime Now + TimeSerial(0, 0, 4), MacroPrefix() & "ClearStatusBar"
+    If t > 0 Then Application.OnTime t, MacroPrefix() & "ClearStatusBar", , False
+    Err.Clear
+    t = Now + TimeSerial(0, 0, 4)
+    Application.OnTime t, MacroPrefix() & "ClearStatusBar"
     Err.Clear
     On Error GoTo 0
 End Sub
@@ -1550,8 +1567,9 @@ Public Sub MacroLauncher()
     AddMenuItem cb, "Format Brush", "FormatBrush", "Ctrl+Alt+X"
     AddMenuItem cb, "Center Across Selection (no merging)", "CenterAcrossSelection", "Ctrl+Alt+S"
     AddMenuItem cb, "Flash Fill (upgraded Ctrl+E)", "FlashFillToEnd", "Ctrl+Alt+A"
-    AddMenuItem cb, "Auto Fill Series (1,2,3 / Mon,Tue,Wed)", "AutoFillSeries", "Ctrl+Alt+Q"
+    AddMenuItem cb, "Pattern Fill (1,2,3 / Mon,Tue,Wed)", "AutoFillSeries", "Ctrl+Alt+Q"
     AddMenuItem cb, "Fill Blanks From Above", "FillBlanksFromAbove", "Ctrl+Shift+4"
+    AddMenuItem cb, "Unhide All (rows and columns)", "UnhideAll", "Ctrl+Shift+9"
     AddMenuItem cb, "Fill Formula Down", "FillFormulaDown", "Ctrl+Shift+1"
     AddMenuItem cb, "Insert Index Column (No)", "InsertIndexColumn", "Ctrl+Shift+2"
     AddMenuItem cb, "Select to End of Table", "SelectToEnd", "Ctrl+Shift+3"
@@ -1572,6 +1590,8 @@ Public Sub MacroLauncher()
     AddMenuItem cb, "Turn filter on / off", "ToggleAutoFilter", "Ctrl+Shift+A", True
     AddMenuItem cb, "Filter by Selected Cells", "FilterBySelectedValue", "Ctrl+Shift+Z"
     AddMenuItem cb, "Filter Out Selected Values", "FilterOutSelected", "Ctrl+Alt+Shift+Z"
+    AddMenuItem cb, "Filter Coloured Rows (duplicate colours)", "FilterColouredRows", "Ctrl+Alt+P"
+    AddMenuItem cb, "Filter All Coloured Cells", "FilterAllColoured", "Ctrl+Alt+Shift+P"
     AddMenuItem cb, "Find by Header (many values at once)", "FindByHeader", "Ctrl+Alt+H"
     AddMenuItem cb, "Run Advanced Filter", "AdvancedFilter", "Ctrl+Shift+F"
     AddMenuItem cb, "Set Up Advanced Filter Criteria", "BuildCriteriaBlock", "Ctrl+Shift+R"
@@ -2750,9 +2770,10 @@ Private Function CheatSheetText() As String
     s = s & "Ctrl+Shift+H    Tidy All Sheets  (every sheet to A1, zoom 100%)" & vbLf & vbLf
     s = s & "[ Fill & Select ]" & vbLf
     s = s & "Ctrl+Alt+A      Flash Fill  (like Ctrl+E, but to the end of the table with no range)" & vbLf
-    s = s & "Ctrl+Alt+Q      Auto Fill Series  (1,2,3 / Mon,Tue,Wed to the end of the table)" & vbLf
+    s = s & "Ctrl+Alt+Q      Pattern Fill  (1,2,3 / Mon,Tue,Wed to the end of the table)" & vbLf
     s = s & "Ctrl+Shift+1    Fill Formula Down  (to the end of the table)" & vbLf
     s = s & "Ctrl+Shift+4    Fill Blanks From Above  (tidy up unmerged tables)" & vbLf
+    s = s & "Ctrl+Shift+9    Unhide All  (rows and columns / inside the selection if one is picked)" & vbLf
     s = s & "Ctrl+Shift+2    Insert Index Column  (No, =ROW()-header row)" & vbLf
     s = s & "Ctrl+Shift+3    Select to End of Table  (ignores blanks)" & vbLf
     s = s & "Ctrl+Alt+E      Remove Rows Above Header  (tidy up before exporting)" & vbLf
@@ -2772,6 +2793,8 @@ Private Function CheatSheetText() As String
     s = s & "Ctrl+Shift+A    Filter On / Off" & vbLf
     s = s & "Ctrl+Shift+Z    Filter by selected cells  (press again to clear those columns)" & vbLf
     s = s & "Ctrl+Alt+Shift+Z  Filter Out Selected Values  (filter only, nothing deleted / again to clear)" & vbLf
+    s = s & "Ctrl+Alt+P      Filter Coloured Rows  (all duplicate colours at once / again to clear)" & vbLf
+    s = s & "Ctrl+Alt+Shift+P  Filter All Coloured Cells  (any fill colour / again to clear)" & vbLf
     s = s & "Ctrl+Alt+H      Find by Header  (copy a list of values, pick a column)" & vbLf
     s = s & "Ctrl+Shift+F    Run Advanced Filter  (press again to clear)" & vbLf
     s = s & "Ctrl+Shift+R    Set Up Criteria Columns  (click in the table, preview first)" & vbLf
@@ -3125,7 +3148,7 @@ Public Sub UndoCriteriaBlock()
         For c = 1 To rng.Columns.Count
             With rng.Cells(r, c)
                 .NumberFormat = mCondN(r, c)
-                .Formula = mCondF(r, c)
+                If Len(CStr(mCondF(r, c))) = 0 Then .ClearContents Else .Formula = mCondF(r, c)
                 If mCondI(r, c) = xlColorIndexNone Then
                     .Interior.ColorIndex = xlColorIndexNone
                 Else
@@ -4737,6 +4760,15 @@ Public Sub FillFormulaDown()
                vbExclamation, "Fill Formula Down"
         Exit Sub
     End If
+    ' v1.2.2: run on the empty cell just under a formula : use the formula above
+    Dim movedUp As Boolean, hf As Variant
+    If sel.Row > 1 Then
+        If Application.CountA(sel) = 0 Then
+            hf = sel.Offset(-1, 0).HasFormula
+            If IsNull(hf) Then hf = True
+            If hf Then Set sel = sel.Offset(-1, 0): movedUp = True
+        End If
+    End If
 
     '--- find the last row of the table ---
     Set blk = SkipNonHeaderRows(sel.Cells(1, 1).CurrentRegion)
@@ -4754,16 +4786,41 @@ Public Sub FillFormulaDown()
     End If
 
     '--- confirm when there is already data below ---
+    '--- v1.2.2: ask first when rows are hidden by a filter or by hiding ---
+    Dim visOnly As Boolean, hiddenRows As Long, visCells As Range, tgt As Range, ar As Range
+    Set visCells = wtVisCells(ws.Range(ws.Cells(sel.Row + 1, sel.Column), ws.Cells(endRow, sel.Column)))
+    If visCells Is Nothing Then hiddenRows = endRow - sel.Row Else hiddenRows = (endRow - sel.Row) - visCells.Cells.Count
+    If hiddenRows > 0 Then
+        Select Case MsgBox("There are " & Format$(hiddenRows, "#,##0") & " rows hidden by a filter or by hiding." & vbCrLf & vbCrLf & _
+                  "[Yes]  Fill visible rows only  (hidden rows are left as they are)" & vbCrLf & _
+                  "[No]  Fill all rows, hidden ones too" & vbCrLf & _
+                  "[Cancel]  Stop", vbYesNoCancel + vbQuestion, "Fill Formula Down")
+        Case vbYes
+            If visCells Is Nothing Then
+                MsgBox "There are no visible rows to fill.", vbExclamation, "Fill Formula Down"
+                Exit Sub
+            End If
+            visOnly = True
+        Case vbNo
+        Case Else
+            Exit Sub
+        End Select
+    End If
+
     overwriteRows = 0
     For Each c In sel.Cells
-        overwriteRows = overwriteRows + Application.CountA(ws.Range(ws.Cells(sel.Row + 1, c.Column), _
+        If visOnly Then
+            overwriteRows = overwriteRows + Application.CountA(Intersect(visCells.EntireRow, c.EntireColumn))
+        Else
+            overwriteRows = overwriteRows + Application.CountA(ws.Range(ws.Cells(sel.Row + 1, c.Column), _
                                                           ws.Cells(endRow, c.Column)))
+        End If
     Next c
 
     If overwriteRows > 0 Then
         If MsgBox("There are already values below in " & Format$(overwriteRows, "#,##0") & " cells." & vbCrLf & _
                   "Overwrite?" & vbCrLf & vbCrLf & _
-                  "Fill range : " & (sel.Row + 1) & " to row " & endRow & " rows" & vbCrLf & _
+                  "Fill range : rows " & (sel.Row + 1) & " to " & endRow & IIf(visOnly, " (visible rows only)", "") & vbCrLf & _
                   "You can undo this with Ctrl+Z.", _
                   vbOKCancel + vbExclamation, "Fill Formula Down") = vbCancel Then Exit Sub
     End If
@@ -4785,7 +4842,15 @@ Public Sub FillFormulaDown()
 
     ' fills only formulas and values, leaving formats alone (FillDown copies formats too)
     For Each c In sel.Cells
-        ws.Range(ws.Cells(sel.Row, c.Column), ws.Cells(endRow, c.Column)).Formula = c.Formula
+        If visOnly Then
+            ' visible cells only; R1C1 keeps relative references right
+            Set tgt = Intersect(visCells.EntireRow, c.EntireColumn)
+            For Each ar In tgt.Areas
+                ar.FormulaR1C1 = c.FormulaR1C1
+            Next ar
+        Else
+            ws.Range(ws.Cells(sel.Row, c.Column), ws.Cells(endRow, c.Column)).Formula = c.Formula
+        End If
         filledCount = filledCount + 1
     Next c
 
@@ -4799,7 +4864,7 @@ Public Sub FillFormulaDown()
         On Error GoTo Fail
     End If
 
-    Application.StatusBar = "Column " & filledCount & "" & (sel.Row + 1) & " to row " & endRow & " rows filled." & _
+    Application.StatusBar = "Filled " & filledCount & " column(s), rows " & (sel.Row + 1) & " to " & endRow & "." & IIf(visOnly, "  (visible rows only)", "") & IIf(movedUp, "  (using the formula just above)", "") & _
                             IIf(mCondOn, "  |  Ctrl+Z to undo", "")
     ScheduleStatusClear
     Exit Sub
@@ -4851,7 +4916,7 @@ Public Sub InsertIndexColumn()
               "Location : " & Split(ws.Cells(1, leftCol).Address(True, False), "$")(0) & "Insert before column" & vbCrLf & _
               "Header : No" & vbCrLf & _
               "Formula : =ROW()-" & headerRow & vbCrLf & _
-              "Range : " & (headerRow + 1) & " to row " & endRow & " rows" & vbCrLf & vbCrLf & _
+              "Range : rows " & (headerRow + 1) & " to " & endRow & vbCrLf & vbCrLf & _
               "You can undo this with Ctrl+Z.", _
               vbOKCancel + vbQuestion, "Insert Index Column") = vbCancel Then Exit Sub
 
@@ -8458,28 +8523,35 @@ Public Sub AutoFillSeries()
 
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
-        MsgBox "Please run this on a worksheet.", vbExclamation, "Auto Fill Series"
+        MsgBox "Please run this on a worksheet.", vbExclamation, "Pattern Fill"
         Exit Sub
     End If
     Set ws = ActiveSheet
 
     If TypeName(Selection) <> "Range" Then
-        MsgBox "Select the seed cells, then run again.", vbExclamation, "Auto Fill Series"
+        MsgBox "Select the seed cells, then run again.", vbExclamation, "Pattern Fill"
         Exit Sub
     End If
 
     Set sel = Selection
     If sel.Areas.Count > 1 Then
         MsgBox "Separate ranges cannot be processed at once.", _
-               vbExclamation, "Auto Fill Series"
+               vbExclamation, "Pattern Fill"
         Exit Sub
+    End If
+    ' v1.2.2: with one row picked there is no pattern, so the same value is copied - say so first
+    If sel.Rows.Count = 1 Then
+        If MsgBox("With one cell picked, the same value is copied (no pattern)." & vbCrLf & vbCrLf & _
+                  "Pick two or more, like 1, 2, and it carries on 3, 4, 5 ..." & vbCrLf & _
+                  "To copy a formula down as it is, Ctrl+Shift+1 is easier." & vbCrLf & vbCrLf & _
+                  "[Yes] Copy anyway     [No] Stop", vbYesNo + vbQuestion, "Pattern Fill") = vbNo Then Exit Sub
     End If
 
     On Error GoTo Fail
 
     Set blk = SkipNonHeaderRows(sel.Cells(1, 1).CurrentRegion)
     If blk Is Nothing Then
-        MsgBox "Could not find a table.", vbExclamation, "Auto Fill Series"
+        MsgBox "Could not find a table.", vbExclamation, "Pattern Fill"
         Exit Sub
     End If
 
@@ -8487,7 +8559,7 @@ Public Sub AutoFillSeries()
     If endRow <= sel.Row + sel.Rows.Count - 1 Then
         MsgBox "There are no rows below to fill." & vbCrLf & _
                "The cursor is on the last row, or no table was found.", _
-               vbExclamation, "Auto Fill Series"
+               vbExclamation, "Pattern Fill"
         Exit Sub
     End If
 
@@ -8507,9 +8579,9 @@ Public Sub AutoFillSeries()
     If overwriteCount > 0 Then
         If MsgBox("There are already values below in " & Format$(overwriteCount, "#,##0") & " cells." & vbCrLf & _
                   "Overwrite?" & vbCrLf & vbCrLf & _
-                  "Fill range : " & (sel.Row + sel.Rows.Count) & " to row " & endRow & " rows" & vbCrLf & _
+                  "Fill range : rows " & (sel.Row + sel.Rows.Count) & " to " & endRow & vbCrLf & _
                   "You can undo this with Ctrl+Z.", _
-                  vbOKCancel + vbExclamation, "Auto Fill Series") = vbCancel Then Exit Sub
+                  vbOKCancel + vbExclamation, "Pattern Fill") = vbCancel Then Exit Sub
     End If
 
     oldScreen = Application.ScreenUpdating
@@ -8529,7 +8601,7 @@ Public Sub AutoFillSeries()
 
     If mCondOn Then
         On Error Resume Next
-        Application.OnUndo "Undo Auto Fill Series", MacroPrefix() & "UndoCriteriaBlock"
+        Application.OnUndo "Undo Pattern Fill", MacroPrefix() & "UndoCriteriaBlock"
         Err.Clear
         On Error GoTo Fail
     End If
@@ -8549,7 +8621,7 @@ Fail:
     MsgBox "Could not fill." & vbCrLf & _
            "Error " & errNo & ": " & errDesc & vbCrLf & vbCrLf & _
            "At least two seed cells are needed to read a pattern.", _
-           vbExclamation, "Auto Fill Series"
+           vbExclamation, "Pattern Fill"
 End Sub
 
 '--- removing rows above the header : kept so it can be undone ---
@@ -8630,7 +8702,7 @@ Public Sub UndoRemoveRowsAboveHeader()
         For c = 1 To mDelCols
             With ws.Cells(r, c)
                 .NumberFormat = mDelN(r, c)
-                .Formula = mDelF(r, c)
+                If Len(CStr(mDelF(r, c))) = 0 Then .ClearContents Else .Formula = mDelF(r, c)
                 If mDelI(r, c) = xlColorIndexNone Then
                     .Interior.ColorIndex = xlColorIndexNone
                 Else
@@ -8669,6 +8741,10 @@ Public Sub FlashFillToEnd()
     Dim noticeText As String
     Dim filledRange As Range
     Dim resultVal As Variant
+    Dim srcVal As Variant
+    Dim rawRg As Range
+    Dim c As Long, lastCand As Long, blankRows As Long
+    Dim isBlankRow As Boolean
     Dim oldScreen As Boolean
     Dim oldCalc As Long
     Dim errNo As Long, errDesc As String
@@ -8691,7 +8767,8 @@ Public Sub FlashFillToEnd()
 
     On Error GoTo Fail
 
-    Set blk = SkipNonHeaderRows(cursorCell.CurrentRegion)
+    Set rawRg = cursorCell.CurrentRegion
+    Set blk = SkipNonHeaderRows(rawRg)
     If blk Is Nothing Then
         MsgBox "Could not find a table." & vbCrLf & _
                "The rule can only be read when the next column has data.", _
@@ -8700,17 +8777,42 @@ Public Sub FlashFillToEnd()
     End If
 
     endRow = blk.Row + blk.Rows.Count - 1
+    ' v1.2.2: fill to the real end of the table even past empty rows - the last row of the other columns
+    For c = blk.Column To blk.Column + blk.Columns.Count - 1
+        If c <> colIdx Then
+            lastCand = ws.Cells(ws.Rows.Count, c).End(xlUp).Row
+            If lastCand > endRow Then endRow = lastCand
+        End If
+    Next c
     If endRow < startRow Then
         MsgBox "There are no rows to fill.", vbExclamation, "Flash Fill"
         Exit Sub
     End If
+    ' v1.2.2: run on an example cell : start at the first empty cell below (never overwrite the examples)
+    If Len(CStr(ws.Cells(startRow, colIdx).Value)) > 0 Then
+        For r = startRow To endRow
+            If Len(CStr(ws.Cells(r, colIdx).Value)) = 0 Then Exit For
+        Next r
+        If r > endRow Then
+            MsgBox "This column is already filled to the end of the table." & vbCrLf & _
+                   "To fill again, clear those cells and run on the empty cell under the examples.", vbInformation, "Flash Fill"
+            Exit Sub
+        End If
+        startRow = r
+        Set cursorCell = ws.Cells(r, colIdx)
+    End If
 
     '--- how many example cells sit above the cursor ---
     sampleRows = 0
-    For r = startRow - 1 To blk.Row Step -1
+    ' v1.2.2: walk up the real cells (so a table with no header that starts with numbers still finds its examples)
+    For r = startRow - 1 To rawRg.Row Step -1
         If Len(CStr(ws.Cells(r, colIdx).Value)) = 0 Then Exit For
         sampleRows = sampleRows + 1
     Next r
+    ' a header on top is not an example (if the header row is all there is, use it as the example)
+    If sampleRows > 1 And startRow - sampleRows = rawRg.Row And rawRg.Rows.Count >= 2 Then
+        If Not NotAHeaderRow(rawRg, 1) Then sampleRows = sampleRows - 1
+    End If
 
     If sampleRows = 0 Then
         MsgBox "There is no example in the cell just above." & vbCrLf & vbCrLf & _
@@ -8736,7 +8838,7 @@ Public Sub FlashFillToEnd()
             noticeText = noticeText & "， There are already values where it would fill : " & Format$(overwriteCount, "#,##0") & " cells already hold data. They will be overwritten." & vbCrLf
         End If
         If MsgBox(noticeText & vbCrLf & _
-                  "Fill range : " & startRow & " to row " & endRow & " rows" & vbCrLf & _
+                  "Fill range : rows " & startRow & " to " & endRow & vbCrLf & _
                   "You can undo this with Ctrl+Z." & vbCrLf & vbCrLf & _
                   "Do you want to continue?", vbOKCancel + vbQuestion, "Flash Fill") = vbCancel Then Exit Sub
     End If
@@ -8758,18 +8860,39 @@ Public Sub FlashFillToEnd()
     Err.Clear
     On Error GoTo Fail
 
-    ' count whether anything was actually filled
-    For r = startRow To endRow
-        If Len(CStr(ws.Cells(r, colIdx).Value)) > 0 Then filledCount = filledCount + 1
-    Next r
-
+    ' v1.2.2: tidy the result - rows whose other columns are all empty stay empty, and text (001 etc.) stays text.
     ' FlashFill is built into Excel, so it takes the undo stack for itself.
     ' rewriting the filled values from VBA takes the stack back.
-    If filledCount > 0 Then
-        Set filledRange = ws.Range(ws.Cells(startRow, colIdx), ws.Cells(endRow, colIdx))
-        resultVal = filledRange.Value
-        filledRange.Value = resultVal
+    Set filledRange = ws.Range(ws.Cells(startRow, colIdx), ws.Cells(endRow, colIdx))
+    resultVal = filledRange.Value
+    If Not IsArray(resultVal) Then
+        Dim oneCell As Variant
+        ReDim oneCell(1 To 1, 1 To 1)
+        oneCell(1, 1) = resultVal
+        resultVal = oneCell
     End If
+    srcVal = ws.Range(ws.Cells(startRow, blk.Column), ws.Cells(endRow, blk.Column + blk.Columns.Count - 1)).Value
+    If Not IsArray(srcVal) Then
+        ReDim oneCell(1 To 1, 1 To 1)
+        oneCell(1, 1) = srcVal
+        srcVal = oneCell
+    End If
+    For r = 1 To UBound(resultVal, 1)
+        isBlankRow = True
+        For c = 1 To UBound(srcVal, 2)
+            If c <> colIdx - blk.Column + 1 Then
+                If Len(CStr(srcVal(r, c))) > 0 Then isBlankRow = False: Exit For
+            End If
+        Next c
+        If isBlankRow And UBound(srcVal, 2) > 1 Then
+            resultVal(r, 1) = Empty
+            blankRows = blankRows + 1
+        Else
+            resultVal(r, 1) = KeepAsText(resultVal(r, 1))
+            If Len(CStr(resultVal(r, 1))) > 0 Then filledCount = filledCount + 1
+        End If
+    Next r
+    filledRange.Value = resultVal
 
     Application.Calculation = oldCalc
     Application.ScreenUpdating = oldScreen
@@ -8790,8 +8913,9 @@ Public Sub FlashFillToEnd()
         On Error GoTo Fail
     End If
 
-    Application.StatusBar = "Example " & sampleRows & "Reading " & startRow & " to row " & endRow & _
-                            " rows filled.  (" & Format$(filledCount, "#,##0") & " cells)" & _
+    Application.StatusBar = "Read " & sampleRows & " example(s) and filled rows " & startRow & " to " & endRow & _
+                            ".  (" & Format$(filledCount, "#,##0") & " cells)" & _
+                            IIf(blankRows > 0, "  |  " & Format$(blankRows, "#,##0") & " empty row(s) left empty", "") & _
                             IIf(mCondOn, "  |  Ctrl+Z to undo", "")
     ScheduleStatusClear
     Exit Sub
@@ -8804,6 +8928,18 @@ Fail:
     MsgBox "Could not fill." & vbCrLf & _
            "Error " & errNo & ": " & errDesc, vbExclamation, "Flash Fill"
 End Sub
+
+'------------------------------------------------------------
+' keep a Flash Fill text result as text (001 -> 1, no date conversion)
+'------------------------------------------------------------
+Private Function KeepAsText(ByVal v As Variant) As Variant
+    Dim s As String
+    KeepAsText = v
+    If VarType(v) <> vbString Then Exit Function
+    s = v
+    If Len(s) = 0 Then Exit Function
+    If IsNumeric(s) Or IsDate(s) Or InStr("=+-'@", Left$(s, 1)) > 0 Then KeepAsText = "'" & s
+End Function
 
 '============================================================
 '  copy / paste formatting (Ctrl+Alt+X)
@@ -9165,7 +9301,7 @@ Public Sub UndoRowCompare()
     Else
         Set resultRange = ws.Range(mDifResAddr)
         For i = 1 To resultRange.Rows.Count
-            resultRange.Cells(i, 1).Formula = mDifRes(i)
+            If Len(CStr(mDifRes(i))) = 0 Then resultRange.Cells(i, 1).ClearContents Else resultRange.Cells(i, 1).Formula = mDifRes(i)
         Next i
     End If
 
@@ -9654,6 +9790,17 @@ Private Sub wtDropName(ByVal ws As Worksheet, ByVal nm As String)
     On Error GoTo 0
 End Sub
 
+' visible cells only (safe for a one-cell range); Nothing if none
+Private Function wtVisCells(ByVal rg As Range) As Range
+    If rg.Cells.Count = 1 Then
+        If Not rg.EntireRow.Hidden And Not rg.EntireColumn.Hidden Then Set wtVisCells = rg
+        Exit Function
+    End If
+    On Error Resume Next
+    Set wtVisCells = rg.SpecialCells(xlCellTypeVisible)
+    On Error GoTo 0
+End Function
+
 Private Function wtIsEmptyRange(ByVal rg As Range, ByVal ignore As Range) As Boolean
     Dim c As Range
     wtIsEmptyRange = True
@@ -10015,6 +10162,18 @@ End Sub
 '------------------------------------------------------------
 '  Run Advanced Filter (Ctrl+Shift+F) - v1.2
 '------------------------------------------------------------
+Private Function wtFHint(ByVal crit As Range) As String
+    ' criteria in one column with over 1,000 values : point to Ctrl+Alt+H (a hint only, nothing else changes)
+    Dim c As Long, used As Long
+    On Error GoTo Done
+    If crit.Rows.Count - 1 <= 1000 Then Exit Function
+    For c = 1 To crit.Columns.Count
+        If Application.CountA(crit.Columns(c)) > 1 Then used = used + 1
+    Next c
+    If used = 1 Then wtFHint = "   ，   * For a list of values in one column, Ctrl+Alt+H is much faster (and lists the ones not found)"
+Done:
+End Function
+
 Public Sub AdvancedFilter()
     Dim ws As Worksheet
     Dim data As Range, crit As Range
@@ -10099,7 +10258,8 @@ Public Sub AdvancedFilter()
     Application.StatusBar = "Advanced filter on  ，  list " & data.Address(False, False) & _
                             "  criteria " & crit.Address(False, False) & _
                             " (" & Format$(crit.Rows.Count - 1, "#,##0") & " rows)" & _
-                            "  result " & Format$(n, "#,##0") & " rows  ，  press Ctrl+Shift+F again to clear"
+                            "  result " & Format$(n, "#,##0") & " rows  ，  press Ctrl+Shift+F again to clear" & _
+                            wtFHint(crit)
     ScheduleStatusClear
     Exit Sub
 
@@ -10383,8 +10543,9 @@ Public Function wtHfSearch(ByVal tbl As Range, ByVal col As Long, ByVal vals As 
         fr.AutoFilter Field:=col + tbl.Column - fr.Column, Criteria1:=crit, Operator:=xlFilterValues
     Else
         ' colour rows in batches of 100 (fast for tens of thousands); original colours are saved for undo with no limit
-        Set wtHfUndoList = New Collection
-        wtHfUndoOn = True
+        ' v1.2.2: keep earlier colourings too, so they can all be undone
+        If wtHfUndoList Is Nothing Then Set wtHfUndoList = New Collection: wtHfUndoOn = True
+        If Not wtHfUndoOn Then Set wtHfUndoList = New Collection: wtHfUndoOn = True
         For b = 1 To nHit
             If bRg Is Nothing Then Set bRg = tbl.Rows(hitIdx(b)) Else Set bRg = Union(bRg, tbl.Rows(hitIdx(b)))
             If b Mod 100 = 0 Or b = nHit Then
@@ -10598,13 +10759,18 @@ Fail:
     wtHfUndoOn = False
 End Sub
 
+Public Function wtHfCanUndo() As Boolean
+    If wtHfUndoOn Then wtHfCanUndo = Not (wtHfUndoList Is Nothing)
+End Function
+
 Public Sub wtHfUndo()
-    Dim it As Variant, rg As Range, c As Range, i As Long
+    Dim it As Variant, rg As Range, c As Range, i As Long, k As Long
     If Not wtHfUndoOn Then Exit Sub
     If wtHfUndoList Is Nothing Then Exit Sub
     On Error Resume Next
     Application.ScreenUpdating = False
-    For Each it In wtHfUndoList
+    For k = wtHfUndoList.Count To 1 Step -1
+        it = wtHfUndoList(k)
         Set rg = it(1)
         If IsEmpty(it(2)) Then
             rg.Interior.ColorIndex = xlColorIndexNone
@@ -10619,7 +10785,7 @@ Public Sub wtHfUndo()
                 End If
             Next c
         End If
-    Next it
+    Next k
     Application.ScreenUpdating = True
     wtHfUndoOn = False
     Set wtHfUndoList = Nothing
@@ -10923,6 +11089,409 @@ Public Sub FilterOutSelected()
 
 NoData:
     MsgBox "Select data cells with the values to leave out, then run it.", vbExclamation, title
+    Exit Sub
+Fail:
+    Application.ScreenUpdating = True
+    MsgBox "Could not apply the filter." & vbCrLf & _
+           "Error " & Err.Number & ": " & Err.Description, vbExclamation, title
+End Sub
+
+'------------------------------------------------------------
+' Unhide All (Ctrl+Shift+9)
+'   one cell selected = whole sheet / a range selected = inside it only (replaces Excel's Ctrl+Shift+9)
+'------------------------------------------------------------
+Public Sub UnhideAll()
+    Dim title As String, ws As Worksheet, scope As Range, ar As Range
+    Dim fRows As Collection, rowSpans As Collection, colSpans As Collection
+    Dim hidR As Collection, hidC As Collection, skip As Collection
+    Dim lo As Object, it As Variant, sp As Variant, a As Range, vis As Range
+    Dim hasF As Boolean, clearF As Boolean, nR As Long, nC As Long
+    Dim c As Long, s As Long, vc As Long, prev As Long, scopeTx As String
+
+    title = "Unhide All"
+    If ActiveWorkbook Is Nothing Then Exit Sub
+    If TypeName(ActiveSheet) <> "Worksheet" Then
+        MsgBox "Please run this on a worksheet.", vbExclamation, title
+        Exit Sub
+    End If
+    Set ws = ActiveSheet
+    If TypeName(Selection) = "Range" Then
+        If Selection.Cells.CountLarge > 1 Then Set scope = Selection
+    End If
+
+    Set rowSpans = New Collection: Set colSpans = New Collection
+    If scope Is Nothing Then
+        rowSpans.Add Array(1&, ws.Rows.Count)
+        colSpans.Add Array(1&, ws.Columns.Count)
+        scopeTx = "  (whole sheet)"
+    Else
+        For Each ar In scope.Areas
+            rowSpans.Add Array(ar.Row, ar.Row + ar.Rows.Count - 1)
+            colSpans.Add Array(ar.Column, ar.Column + ar.Columns.Count - 1)
+        Next ar
+        scopeTx = "  (inside the selection)"
+    End If
+
+    '--- row ranges under a filter ---
+    Set fRows = New Collection
+    On Error Resume Next
+    If ws.AutoFilterMode Then
+        If ws.FilterMode Then fRows.Add Array(ws.AutoFilter.Range.Row, ws.AutoFilter.Range.Row + ws.AutoFilter.Range.Rows.Count - 1)
+    ElseIf ws.FilterMode Then
+        Set a = Nothing
+        Set a = ws.Names("_FilterDatabase").RefersToRange
+        If Not a Is Nothing Then fRows.Add Array(a.Row, a.Row + a.Rows.Count - 1)
+    End If
+    For Each lo In ws.ListObjects
+        If Not lo.AutoFilter Is Nothing Then
+            If lo.AutoFilter.FilterMode Then fRows.Add Array(lo.Range.Row, lo.Range.Row + lo.Range.Rows.Count - 1)
+        End If
+    Next lo
+    Err.Clear
+    On Error GoTo Fail
+
+    For Each it In fRows
+        For Each sp In rowSpans
+            If it(0) <= sp(1) And it(1) >= sp(0) Then hasF = True
+        Next sp
+    Next it
+    If hasF Then
+        Select Case MsgBox("Some rows are hidden by a filter." & vbCrLf & vbCrLf & _
+                "[Yes]  Clear the filter too and show everything" & vbCrLf & _
+                "[No]  Keep the filter, unhide only what was hidden by hand" & vbCrLf & _
+                "[Cancel]  Stop" & vbCrLf & vbCrLf & _
+                "With [No], rows hidden by hand inside the filter range stay hidden.", _
+                vbYesNoCancel + vbQuestion, title)
+        Case vbYes: clearF = True
+        Case vbNo: clearF = False
+        Case Else: Exit Sub
+        End Select
+    End If
+
+    Application.ScreenUpdating = False
+
+    '--- find hidden columns ---
+    Set hidC = New Collection
+    For Each sp In colSpans
+        s = 0
+        For c = sp(0) To sp(1)
+            If ws.Columns(c).Hidden Then
+                If s = 0 Then s = c
+            ElseIf s > 0 Then
+                hidC.Add Array(s, c - 1): nC = nC + c - s: s = 0
+            End If
+        Next c
+        If s > 0 Then hidC.Add Array(s, CLng(sp(1))): nC = nC + CLng(sp(1)) - s + 1
+    Next sp
+
+    If clearF Then
+        On Error Resume Next
+        If ws.FilterMode Then ws.ShowAllData
+        For Each lo In ws.ListObjects
+            If Not lo.AutoFilter Is Nothing Then lo.AutoFilter.ShowAllData
+        Next lo
+        Err.Clear
+        On Error GoTo Fail
+    Else
+        Set skip = fRows
+    End If
+
+    For Each it In hidC
+        ws.Range(ws.Cells(1, CLng(it(0))), ws.Cells(1, CLng(it(1)))).EntireColumn.Hidden = False
+    Next it
+
+    '--- find hidden rows : gaps between visible cells of one visible column ---
+    For c = 1 To ws.Columns.Count
+        If Not ws.Columns(c).Hidden Then vc = c: Exit For
+    Next c
+    Set hidR = New Collection
+    If vc > 0 Then
+        For Each sp In rowSpans
+            Set vis = wtVisCells(ws.Range(ws.Cells(CLng(sp(0)), vc), ws.Cells(CLng(sp(1)), vc)))
+            prev = CLng(sp(0)) - 1
+            If Not vis Is Nothing Then
+                For Each a In vis.Areas
+                    If a.Row > prev + 1 Then wtUhAdd hidR, prev + 1, a.Row - 1, skip
+                    If a.Row + a.Rows.Count - 1 > prev Then prev = a.Row + a.Rows.Count - 1
+                Next a
+            End If
+            If prev < CLng(sp(1)) Then wtUhAdd hidR, prev + 1, CLng(sp(1)), skip
+        Next sp
+    End If
+    For Each it In hidR
+        ws.Rows(CLng(it(0)) & ":" & CLng(it(1))).Hidden = False
+        nR = nR + CLng(it(1)) - CLng(it(0)) + 1
+    Next it
+
+    Application.ScreenUpdating = True
+
+    If nR + nC = 0 And Not clearF Then
+        Application.StatusBar = "No hidden rows or columns." & scopeTx
+        ScheduleStatusClear
+        Exit Sub
+    End If
+
+    If Not clearF Then
+        Set wtUhSheet = ws: Set wtUhR = hidR: Set wtUhC = hidC
+        On Error Resume Next
+        Application.OnUndo "Undo Unhide", MacroPrefix() & "wtUhUndo"
+        Err.Clear
+    End If
+
+    Application.StatusBar = IIf(clearF, "Filter cleared, every filtered row is shown  ，  ", "") & _
+        "Unhid " & Format$(nR, "#,##0") & " rows and " & Format$(nC, "#,##0") & _
+        " columns hidden by hand" & scopeTx & _
+        IIf(clearF, "  ，  no Ctrl+Z", "  ，  Ctrl+Z to undo")
+    ScheduleStatusClear
+    Exit Sub
+
+Fail:
+    Application.ScreenUpdating = True
+    MsgBox "Could not unhide. If the sheet is protected, unprotect it first." & vbCrLf & _
+           "Error " & Err.Number & ": " & Err.Description, vbExclamation, title
+End Sub
+
+' add rows s..e to the list, leaving out the skip ranges (filter rows)
+Private Sub wtUhAdd(ByVal blocks As Collection, ByVal s As Long, ByVal e As Long, ByVal skip As Collection)
+    Dim it As Variant
+    If s > e Then Exit Sub
+    If Not skip Is Nothing Then
+        For Each it In skip
+            If CLng(it(0)) <= e And CLng(it(1)) >= s Then
+                wtUhAdd blocks, s, CLng(it(0)) - 1, skip
+                wtUhAdd blocks, CLng(it(1)) + 1, e, skip
+                Exit Sub
+            End If
+        Next it
+    End If
+    blocks.Add Array(s, e)
+End Sub
+
+Public Sub wtUhUndo()
+    Dim it As Variant
+    On Error Resume Next
+    If wtUhSheet Is Nothing Then Exit Sub
+    Application.ScreenUpdating = False
+    For Each it In wtUhR
+        wtUhSheet.Rows(CLng(it(0)) & ":" & CLng(it(1))).Hidden = True
+    Next it
+    For Each it In wtUhC
+        wtUhSheet.Range(wtUhSheet.Cells(1, CLng(it(0))), wtUhSheet.Cells(1, CLng(it(1)))).EntireColumn.Hidden = True
+    Next it
+    Application.ScreenUpdating = True
+End Sub
+
+'------------------------------------------------------------
+' Filter Coloured Rows (Ctrl+Alt+P)
+'   rows with the duplicate colours (the tool's 20), all colours at once; if none, any filled cell.
+'   several columns picked = rows coloured in all of them. Again to clear.
+'------------------------------------------------------------
+Public Sub FilterColouredRows()
+    wtCFRun False
+End Sub
+
+'------------------------------------------------------------
+' Filter All Coloured Cells (Ctrl+Alt+Shift+P) : duplicate colours and hand-picked fills alike
+'------------------------------------------------------------
+Public Sub FilterAllColoured()
+    wtCFRun True
+End Sub
+
+Private Sub wtCFRun(ByVal allMode As Boolean)
+    Dim title As String, ws As Worksheet, sel As Range, ar As Range
+    Dim lo As Object, fr As Range, tbl As Range
+    Dim cols As Object, pal As Object, k As Variant, p As Variant
+    Dim fld As Long, nOn As Long, isOn As Boolean, hdrs As String
+    Dim total As Long, r As Long, c As Long, i As Long, n As Long
+    Dim ok() As Boolean, clrOf() As Long, colRg As Range, cl As Range
+    Dim nPal As Long, nAny As Long, useAny As Boolean, anyMode As Boolean
+    Dim fx As Long, keep As Object, crit() As String, hasBlank As Boolean, tx As String
+    Dim nClr As Object, hideRg As Range, nHide As Long, nOk As Long
+
+    title = IIf(allMode, "Filter All Coloured Cells", "Filter Coloured Rows")
+    If ActiveWorkbook Is Nothing Then Exit Sub
+    If TypeName(ActiveSheet) <> "Worksheet" Or TypeName(Selection) <> "Range" Then
+        MsgBox "Select a cell in the table, then run it.", vbExclamation, title
+        Exit Sub
+    End If
+    Set ws = ActiveSheet
+    Set sel = Selection
+
+    On Error GoTo Fail
+    '--- filter range : table / current AutoFilter / the table under the cursor ---
+    On Error Resume Next
+    Set lo = ActiveCell.ListObject
+    Err.Clear
+    On Error GoTo Fail
+    If Not lo Is Nothing Then
+        If Not lo.ShowAutoFilter Then lo.ShowAutoFilter = True
+        Set fr = lo.Range
+    Else
+        If ws.AutoFilterMode Then
+            If Not Intersect(ActiveCell, ws.AutoFilter.Range) Is Nothing Then Set fr = ws.AutoFilter.Range
+        End If
+        If fr Is Nothing Then
+            Set tbl = SkipNonHeaderRows(ActiveCell.CurrentRegion)
+            If tbl Is Nothing Then GoTo NoData
+            If tbl.Rows.Count < 2 Then GoTo NoData
+            If ws.AutoFilterMode Then
+                On Error Resume Next
+                ws.ShowAllData
+                Err.Clear
+                On Error GoTo Fail
+                ws.AutoFilterMode = False
+            End If
+            tbl.AutoFilter
+            Set fr = ws.AutoFilter.Range
+        End If
+    End If
+    total = fr.Rows.Count - 1
+    If total < 1 Then GoTo NoData
+
+    '--- picked columns (columns of the selection, inside the filter range) ---
+    Set cols = CreateObject("Scripting.Dictionary")
+    For Each ar In sel.Areas
+        For c = ar.Column To ar.Column + ar.Columns.Count - 1
+            fld = c - fr.Column + 1
+            If fld >= 1 And fld <= fr.Columns.Count Then
+                If Not cols.Exists(fld) Then cols.Add fld, 0
+            End If
+        Next c
+    Next ar
+    If cols.Count = 0 Then
+        MsgBox "Select a cell inside the filter range." & vbCrLf & _
+               "Filter range : " & fr.Address(False, False), vbExclamation, title
+        Exit Sub
+    End If
+    If cols.Count > 20 Then
+        MsgBox "Too many columns picked. Select one cell in the column to check.", vbExclamation, title
+        Exit Sub
+    End If
+
+    '--- all picked columns already filtered : clear them (toggle) ---
+    On Error Resume Next
+    For Each k In cols.Keys
+        isOn = False
+        If lo Is Nothing Then isOn = ws.AutoFilter.Filters(k).On Else isOn = lo.AutoFilter.Filters(k).On
+        If isOn Then nOn = nOn + 1
+        hdrs = hdrs & IIf(Len(hdrs) > 0, " ， ", "") & fr.Cells(1, k).Text
+    Next k
+    Err.Clear
+    On Error GoTo Fail
+    If nOn = cols.Count Then
+        For Each k In cols.Keys
+            fr.AutoFilter Field:=k
+        Next k
+        Application.StatusBar = hdrs & " column filter cleared."
+        ScheduleStatusClear
+        Exit Sub
+    End If
+
+    '--- read colours : the duplicate colours if any, otherwise any fill ---
+    Set pal = CreateObject("Scripting.Dictionary")
+    For Each p In ColorPalette()
+        If Not pal.Exists(CLng(p)) Then pal.Add CLng(p), 1
+    Next p
+
+    Application.ScreenUpdating = False
+    ReDim ok(1 To total)
+    For r = 1 To total: ok(r) = True: Next r
+    Set nClr = CreateObject("Scripting.Dictionary")
+    ReDim clrOf(1 To total)
+    i = 0
+    For Each k In cols.Keys
+        i = i + 1
+        Set colRg = fr.Columns(k).Offset(1, 0).Resize(total, 1)
+        nPal = 0: nAny = 0
+        For r = 1 To total
+            Set cl = colRg.Cells(r, 1)
+            clrOf(r) = -1
+            If cl.Interior.ColorIndex <> xlColorIndexNone Then
+                clrOf(r) = cl.Interior.Color
+                nAny = nAny + 1
+                If pal.Exists(clrOf(r)) Then nPal = nPal + 1
+            End If
+        Next r
+        If nAny = 0 Then
+            Application.ScreenUpdating = True
+            MsgBox fr.Cells(1, k).Text & " column has no coloured cells.", vbInformation, title
+            Exit Sub
+        End If
+        useAny = allMode Or (nPal = 0)
+        If useAny And Not allMode Then anyMode = True
+        For r = 1 To total
+            If clrOf(r) = -1 Then
+                ok(r) = False
+            ElseIf Not useAny And Not pal.Exists(clrOf(r)) Then
+                ok(r) = False
+            ElseIf i = 1 And ok(r) Then
+                ' count colours of the first column (for the status bar)
+                If nClr.Exists(clrOf(r)) Then nClr(clrOf(r)) = nClr(clrOf(r)) + 1 Else nClr.Add clrOf(r), 1
+            End If
+        Next r
+    Next k
+
+    For r = 1 To total
+        If ok(r) Then nOk = nOk + 1
+    Next r
+    If nOk = 0 Then
+        Application.ScreenUpdating = True
+        MsgBox "No row is coloured in all the picked columns.", vbInformation, title
+        Exit Sub
+    End If
+
+    '--- filter each column by the values of the rows that pass ---
+    For Each k In cols.Keys
+        Set colRg = fr.Columns(k).Offset(1, 0).Resize(total, 1)
+        Set keep = CreateObject("Scripting.Dictionary"): keep.CompareMode = 0
+        hasBlank = False
+        For r = 1 To total
+            If ok(r) Then
+                tx = colRg.Cells(r, 1).Text
+                If Len(tx) = 0 Then
+                    hasBlank = True
+                ElseIf Not keep.Exists(tx) Then
+                    keep.Add tx, 1
+                End If
+            End If
+        Next r
+        If keep.Count = 0 Then
+            fr.AutoFilter Field:=k, Criteria1:="="
+        Else
+            ReDim crit(0 To keep.Count - IIf(hasBlank, 0, 1))
+            fx = 0
+            For Each p In keep.Keys
+                crit(fx) = CStr(p): fx = fx + 1
+            Next p
+            If hasBlank Then crit(fx) = "="
+            fr.AutoFilter Field:=k, Criteria1:=crit, Operator:=xlFilterValues
+        End If
+    Next k
+
+    '--- rows that slipped in by value but are not coloured get hidden (they come back when the filter is cleared) ---
+    For r = 1 To total
+        If Not ok(r) Then
+            If Not fr.Rows(r + 1).Hidden Then
+                If hideRg Is Nothing Then Set hideRg = fr.Rows(r + 1) Else Set hideRg = Union(hideRg, fr.Rows(r + 1))
+                nHide = nHide + 1
+                If nHide Mod 100 = 0 Then hideRg.EntireRow.Hidden = True: Set hideRg = Nothing
+            End If
+        End If
+    Next r
+    If Not hideRg Is Nothing Then hideRg.EntireRow.Hidden = True
+    Application.ScreenUpdating = True
+
+    n = VisibleRowCount(fr)
+    Application.StatusBar = hdrs & "  :  " & IIf(anyMode Or allMode, "coloured rows ", "duplicate-coloured rows ") & _
+        Format$(n, "#,##0") & " (of " & Format$(total, "#,##0") & " rows)  ，  " & nClr.Count & "  colours" & _
+        IIf(anyMode, "  ，  no duplicate colours, so any fill was used", "") & _
+        IIf(nHide > 0, "  ，  " & Format$(nHide, "#,##0") & " rows with the same value but no colour hidden", "") & _
+        "  ，  nothing deleted  ，  same keys again to clear"
+    ScheduleStatusClear
+    Exit Sub
+
+NoData:
+    MsgBox "Select a cell inside a table with data, then run it.", vbExclamation, title
     Exit Sub
 Fail:
     Application.ScreenUpdating = True

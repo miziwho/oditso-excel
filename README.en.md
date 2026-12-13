@@ -1,8 +1,8 @@
-# Excel Work Tools v1.2
+# Excel Work Tools v1.2.2
 
 *[한국어 README](README.md)*
 
-**42 everyday Excel jobs, one key each.** Unpivot columns, multi-VLOOKUP, compare two
+**45 everyday Excel jobs, one key each.** Unpivot columns, multi-VLOOKUP, compare two
 lists — the things Power Query or a long manual routine used to be needed for.
 Excel 2016+ on Windows.
 
@@ -28,12 +28,12 @@ Step-by-step instructions are in [`src/en/INSTALL.txt`](src/en/INSTALL.txt) and 
 | `Ctrl+Shift+W` | AutoFit rows and columns |
 | `Ctrl+Shift+K` | Stick the shortcut list onto the sheet |
 
-There is no need to memorise 42. `Ctrl+Shift+M` opens a menu holding every one of them,
+There is no need to memorise 45. `Ctrl+Shift+M` opens a menu holding every one of them,
 each printed with its shortcut.
 
-## All 42 shortcuts
+## All 45 shortcuts
 
-29 on `Ctrl+Shift`, 12 on `Ctrl+Alt`.
+30 on `Ctrl+Shift`, 15 on `Ctrl+Alt`.
 
 ### Edit
 
@@ -55,17 +55,18 @@ each printed with its shortcut.
 | `Ctrl+Alt+H` | Find by Header — many copied values in one column at once (filter / colour rows) | ✓ (colour) |
 | `Ctrl+Alt+L` | Make List — selected cells as one `'a', 'b', 'c'` line (choose quotes, separator, brackets) | — |
 | `Ctrl+Alt+Shift+Z` | Filter Out Selected Values — everything except the picked values (filter only, nothing deleted) | same keys |
+| `Ctrl+Shift+9` | Unhide All — every hidden row and column (inside the selection, if one) | `Ctrl+Z` |
 
 ### Fill & Select
 
 | Key | What it does | Undo |
 |---|---|---|
-| `Ctrl+Shift+1` | Fill Formula Down (to the end of the table) | `Ctrl+Z` |
+| `Ctrl+Shift+1` | Fill Formula Down (to the end of the table; asks about visible rows only when some are hidden) | `Ctrl+Z` |
 | `Ctrl+Shift+2` | Insert Index Column (No, `=ROW()-header row`) | `Ctrl+Z` |
 | `Ctrl+Shift+3` | Select to End of Table (ignores blanks) | — |
 | `Ctrl+Shift+4` | Fill Blanks From Above (tidy up unmerged tables) | `Ctrl+Z` |
-| `Ctrl+Alt+A` | Flash Fill (like `Ctrl+E`, but to the end of the table with no range) | `Ctrl+Z` |
-| `Ctrl+Alt+Q` | Auto Fill Series (`1,2,3` / `Mon,Tue,Wed` to the end of the table) | `Ctrl+Z` |
+| `Ctrl+Alt+A` | Flash Fill (like `Ctrl+E`, but past empty rows to the end of the table with no range; keeps leading zeros) | `Ctrl+Z` |
+| `Ctrl+Alt+Q` | Pattern Fill (`1,2` → `3,4,5` / `Mon,Tue,Wed` to the end of the table) | `Ctrl+Z` |
 | `Ctrl+Alt+E` | Remove Rows Above Header (tidy up before exporting) | `Ctrl+Z` |
 
 ### Data
@@ -91,6 +92,8 @@ each printed with its shortcut.
 | `Ctrl+Shift+Z` | Filter by selected cells (press again to clear those columns) | press again |
 | `Ctrl+Shift+F` | Run Advanced Filter (press again to clear) | press again |
 | `Ctrl+Shift+R` | Set Up Criteria Columns (headers copied for you) | `Ctrl+Z` |
+| `Ctrl+Alt+P` | Filter Coloured Rows — every duplicate colour at once | same keys |
+| `Ctrl+Alt+Shift+P` | Filter All Coloured Cells — hand-painted colours too | same keys |
 
 ### Export & other
 
@@ -125,9 +128,9 @@ On top of these, **closing a saved file with no open password asks whether to se
   **The v1.1 installer backs the old one up first** —
   `%APPDATA%\Microsoft\Excel\PERSONAL_backup_<date>.XLSB`
 - It takes over these built-in Excel shortcuts: `Ctrl+Shift+1` `3` `4` (number formats),
-  `Ctrl+Shift+A` `F` `P`.
-- `Ctrl+Shift+B` is deliberately left empty — on some machines another background program
-  takes that key first.
+  `Ctrl+Shift+9` (unhide rows), `Ctrl+Shift+A` `F` `P`.
+- `Ctrl+Shift+B` and `Ctrl+Alt+C` are deliberately left empty — on some machines another
+  background program (Copilot, for one) takes those keys first.
 - On many keyboard layouts the **right Alt is AltGr**, which the layout may use for accented
   characters. Use the **left Alt** for the `Ctrl+Alt` shortcuts.
 - Settings (comma format look · ask on close · default password) live inside `PERSONAL.XLSB`.
@@ -147,7 +150,7 @@ If you installed it by hand, delete `PERSONAL.XLSB` from the `XLSTART` folder.
 
 - [`docs/Excel_Work_Tools_v1.2_Guide.html`](docs/Excel_Work_Tools_v1.2_Guide.html)
 
-Install, all 42 features, screenshots and a FAQ on one page. It opens in English and the
+Install, all 45 features, screenshots and a FAQ on one page. It opens in English and the
 **한국어** button in the sidebar switches the whole page to Korean.
 
 Ten of its screenshots still show Korean Windows and Korean Excel dialogs — those are

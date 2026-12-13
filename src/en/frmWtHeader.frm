@@ -115,6 +115,14 @@ Private Sub UserForm_Initialize()
     Set btnClear = AddButton("btnClear", "Clear filter", 352, 362, 80)
     Set btnClose = AddButton("btnClose", "Close", 438, 362, 80)
     btnClose.Cancel = True
+    UpdClear
+End Sub
+
+' v1.2.2: the clear button clears the filter or the colour, by mode
+Private Sub UpdClear()
+    If btnClear Is Nothing Then Exit Sub
+    btnClear.Caption = IIf(optColor.Value, "Clear colour", "Clear filter")
+    btnClear.ControlTipText = IIf(optColor.Value, "Puts back the colours that were there before this window coloured the rows (all of them).", "Clears the filter on this table.")
 End Sub
 
 '--- called by Ctrl+Alt+H : table, starting column, values to pre-fill ---
@@ -168,10 +176,12 @@ End Sub
 
 Private Sub optFilter_Click()
     wtHfSetMode "F"
+    UpdClear
 End Sub
 
 Private Sub optColor_Click()
     wtHfSetMode "C"
+    UpdClear
 End Sub
 
 Private Sub lstHdr_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
@@ -215,7 +225,7 @@ Private Sub btnFind_Click()
         lblResult.ForeColor = RGB(192, 0, 0)
     Else
         lblResult.Caption = "Found " & nFound & "  (" & Format$(hitRows, "#,##0") & " rows)   ¡¤   not found " & nMiss & "" & _
-                            IIf(optColor.Value, "   ¡¤   Ctrl+Z undoes the colour", "")
+                            IIf(optColor.Value, "   ¡¤   [Clear colour] puts it back", "")
         lblResult.ForeColor = IIf(nMiss = 0, RGB(0, 128, 64), RGB(0, 51, 153))
     End If
     If nMiss > 0 Then
@@ -233,6 +243,16 @@ End Sub
 
 Private Sub btnClear_Click()
     If mTbl Is Nothing Then Exit Sub
+    If optColor.Value Then
+        If wtHfCanUndo() Then
+            wtHfUndo
+            lblResult.Caption = "Colours put back as they were."
+        Else
+            lblResult.Caption = "There is no colouring to undo."
+        End If
+        lblResult.ForeColor = RGB(90, 90, 90)
+        Exit Sub
+    End If
     wtHfClearFilter mTbl
     lblResult.Caption = "Filter cleared."
     lblResult.ForeColor = RGB(90, 90, 90)

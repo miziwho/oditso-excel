@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Excel Work Tools v1.2 User Guide</title>
+<title>Excel Work Tools v1.2.2 User Guide</title>
 <style>
 :root{
   --blue:#1F5FBF; --blue-d:#17498F; --blue-dd:#0F3363;
@@ -543,7 +543,7 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
   <div class="sb-body">
     <div class="sb-brand">
       <b>Excel 업무도구</b>
-      <span>v1.2 사용설명서</span>
+      <span>v1.2.2 사용설명서</span>
     </div>
     <button class="lang-btn" id="langBtn" type="button">EN</button>
 
@@ -567,7 +567,13 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
     </div>
     <a href="#cheat">단축키 한 장 요약</a>
 
-    <div class="sb-group">도구 <span class="n">42개</span></div>
+    <div class="sb-group">도구 <span class="n">45개</span></div>
+    <a class="sb-sec" href="#v122">v1.2.2 새 기능 <span class="n">3</span></a>
+    <div class="sb-tree">
+    <a href="#k-a-p"><b>Alt+P</b>색칠된 행만 필터</a>
+    <a href="#k-s-9"><b>Shift+9</b>숨김 모두 풀기</a>
+    <a href="#v122-fill"><b>채우기</b>세 가지 차이</a>
+    </div>
     <a class="sb-sec" href="#v12">v1.2 새 기능 <span class="n">4</span></a>
     <div class="sb-tree">
     <a href="#k-a-h"><b>Alt+H</b>머리글로 찾기</a>
@@ -596,9 +602,9 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
     <a href="#k-a-g"><b>Alt+G</b>SUBTOTAL 개수</a>
     <a href="#k-s-y"><b>Shift+Y</b>텍스트 나누기 – 일반으로</a>
     <a href="#k-s-i"><b>Shift+I</b>텍스트 나누기 – 텍스트로</a>
-    <a href="#k-s-1"><b>Shift+1</b>수식 아래로 채우기</a>
+    <a href="#k-s-1"><b>Shift+1</b>같은 수식 그대로 아래로</a>
     <a href="#k-s-4"><b>Shift+4</b>위 칸 값으로 빈 칸 채우기</a>
-    <a href="#k-a-q"><b>Alt+Q</b>자동 채우기</a>
+    <a href="#k-a-q"><b>Alt+Q</b>패턴 채우기</a>
     <a href="#k-a-s"><b>Alt+S</b>선택 영역의 가운데로</a>
     <a href="#k-a-x"><b>Alt+X</b>서식 복사 / 붙여넣기</a>
     <a href="#k-a-f"><b>Alt+F</b>값으로 찾기</a>
@@ -645,7 +651,7 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
 <div class="cover-plain">
   <span class="badge">EXCEL UTILITY</span>
   <h1>Excel 업무도구<br>사용설명서</h1>
-  <p>자주 쓰는 기능을 단축키로 · v1.2</p>
+  <p>자주 쓰는 기능을 단축키로 · v1.2.2</p>
 </div>
 
 
@@ -667,7 +673,7 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
 
   <p class="what">Excel에서 <b>자주 쓰는 기능들을 단축키 하나로</b> 실행할 수 있게 묶어둔 매크로입니다.
   쉼표 넣기, 텍스트를 숫자로 바꾸기, 중복 찾기, 두 열 대조, 빠른 채우기, 피벗 만들기 같은
-  손이 자주 가는 작업들입니다. 총 42개.</p>
+  손이 자주 가는 작업들입니다. 총 45개.</p>
 
   <ol>
     <li><b>설치</b> &mdash; 받은 폴더에서 <code>설치파일.xlsm</code>을 열고
@@ -677,7 +683,7 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
       <b>기억나는 게 이것 하나뿐이어도 충분합니다.</b></li>
   </ol>
 
-  <p class="tail">42개를 외우실 필요 없습니다. 아래 <a href="#try5">다섯 개</a>만 손에 익히면
+  <p class="tail">45개를 외우실 필요 없습니다. 아래 <a href="#try5">다섯 개</a>만 손에 익히면
   나머지는 메뉴에서 찾아 쓰시면 됩니다.</p>
 </div>
 
@@ -694,7 +700,7 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
 <section id="try5">
   <div class="try5">
     <p class="t5h">★ 이것부터 써보세요 &mdash; 다섯 개</p>
-    <p class="t5s">42개는 처음 보는 사람에게 너무 많습니다. 이 다섯 개만 익숙해지시면 됩니다.</p>
+    <p class="t5s">45개는 처음 보는 사람에게 너무 많습니다. 이 다섯 개만 익숙해지시면 됩니다.</p>
     <ol>
       <li>
         <a class="kx" href="#k-s-m">Ctrl+Shift+M</a>
@@ -730,15 +736,15 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
 <!-- ══════════ 단축키 한눈에 ══════════ -->
 <section id="map">
   <h2>단축키 한눈에</h2>
-  <p class="lead">조합이 <b>두 가지</b>입니다. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>가 29개,
-  <kbd>Ctrl</kbd>+<kbd>Alt</kbd>가 13개입니다.
+  <p class="lead">조합이 <b>두 가지</b>입니다. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>가 30개,
+  <kbd>Ctrl</kbd>+<kbd>Alt</kbd>가 15개입니다.
   <b>키를 누르면 그 설명으로 넘어갑니다.</b></p>
 
   <div class="box info">
     <span class="bt">왜 조합이 두 개인가요</span>
     <p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>의 <b>알파벳이 거의 다 찼습니다.</b>
-    숫자 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd>까지 써서 29개가 되었고,
-    더 넣을 자리가 없어 나머지 13개가 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>로 넘어갔습니다.</p>
+    숫자 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> <kbd>9</kbd>까지 써서 30개가 되었고,
+    더 넣을 자리가 없어 나머지 15개가 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>로 넘어갔습니다.</p>
     <p style="margin-top:8px"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>와
     <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>는 <b>비어 있습니다.</b>
     실수가 아니라 일부러 비워 둔 자리입니다. → <a href="#empty">비워 둔 키</a></p>
@@ -755,15 +761,15 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
     회색은 비워 둔 자리 &nbsp;·&nbsp; <b>색을 눌러 그 갈래만</b></span>
   </div>
 
-  <p class="kbd-cap">1판 &mdash; Ctrl + Shift <span>알파벳 25자 + 숫자 1 2 3 4 = 29개. 회색 B는 비워 둔 자리입니다</span></p>
+  <p class="kbd-cap">1판 &mdash; Ctrl + Shift <span>알파벳 25자 + 숫자 1 2 3 4 9 = 30개. 회색 B는 비워 둔 자리입니다</span></p>
   <div class="kbd-wrap">
 <svg viewBox="0 0 1163 365" xmlns="http://www.w3.org/2000/svg" class="kbd-svg" role="img" aria-label="Ctrl + Shift 단축키 배치도">
 <style>.kl{font:700 26px -apple-system,"Malgun Gothic",sans-serif}.kf{font:500 12px -apple-system,"Malgun Gothic",sans-serif}.kc{font:800 15px -apple-system,"Malgun Gothic",sans-serif;fill:#0033B8}.kc2{font:600 11px -apple-system,"Malgun Gothic",sans-serif;fill:#69707E}.ks{font:700 13px -apple-system,sans-serif;fill:#E8A33D}.kbd-svg a{cursor:pointer}.kbd-svg .kk{transition:opacity .13s}.kbd-svg a:hover rect{stroke-width:3}.kbd-svg .kk.dim{opacity:.17}.kbd-svg .kk.hit rect{stroke:#0F3363;stroke-width:3.5}</style>
 <rect x="0" y="0" width="116" height="365" rx="12" fill="#F4F7FD" stroke="#D8E2F2"/>
 <text x="58.0" y="178.5" text-anchor="middle" class="kc">Ctrl + Shift</text>
 <text x="58.0" y="200.5" text-anchor="middle" class="kc2">+ 아래 키</text>
-<a href="#k-s-1" class="kk" data-c="fill" data-s="ctrl+shift+1 수식 아래로 채우기 수식채우기">
-<title>Ctrl+Shift+1 — 수식 아래로 채우기 · Ctrl+Z 로 되돌아감</title>
+<a href="#k-s-1" class="kk" data-c="fill" data-s="ctrl+shift+1 같은 수식 그대로 아래로 수식채우기">
+<title>Ctrl+Shift+1 — 같은 수식 그대로 아래로 · Ctrl+Z 로 되돌아감</title>
 <rect x="132" y="0" width="96" height="86" rx="11" fill="#D6F1F5" stroke="#A9DDE6" stroke-width="1.5"/>
 <text x="180" y="38" text-anchor="middle" class="kl" fill="#0A6478">1</text>
 <text x="180" y="62" text-anchor="middle" class="kf" fill="#0A6478" opacity="0.92">수식채우기</text>
@@ -785,6 +791,12 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
 <rect x="441" y="0" width="96" height="86" rx="11" fill="#D6F1F5" stroke="#A9DDE6" stroke-width="1.5"/>
 <text x="489" y="38" text-anchor="middle" class="kl" fill="#0A6478">4</text>
 <text x="489" y="62" text-anchor="middle" class="kf" fill="#0A6478" opacity="0.92">빈칸채우기</text>
+</a>
+<a href="#k-s-9" class="kk" data-c="edit" data-s="ctrl+shift+9 숨김 모두 풀기 숨김풀기 숨기기 취소">
+<title>Ctrl+Shift+9 — 숨김 모두 풀기 · Ctrl+Z 로 되돌아감</title>
+<rect x="956" y="0" width="96" height="86" rx="11" fill="#DCE9FF" stroke="#B7CFFF" stroke-width="1.5"/>
+<text x="1004" y="38" text-anchor="middle" class="kl" fill="#0033B8">9</text>
+<text x="1004" y="62" text-anchor="middle" class="kf" fill="#0033B8" opacity="0.92">숨김풀기</text>
 </a>
 <a href="#k-s-q" class="kk" data-c="edit" data-s="ctrl+shift+q 새 창으로 복사 창 복사">
 <title>Ctrl+Shift+Q — 새 창으로 복사 · 되돌릴 것이 없음</title>
@@ -948,18 +960,18 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
 </svg>
   </div>
 
-  <p class="kbd-cap">2판 &mdash; Ctrl + Alt <span>13개. 회색은 아직 쓰지 않는 자리입니다</span></p>
+  <p class="kbd-cap">2판 &mdash; Ctrl + Alt <span>15개. 회색은 아직 쓰지 않는 자리입니다</span></p>
   <div class="kbd-wrap">
 <svg viewBox="0 0 1163 272" xmlns="http://www.w3.org/2000/svg" class="kbd-svg" role="img" aria-label="Ctrl + Alt 단축키 배치도">
 <style>.kl{font:700 26px -apple-system,"Malgun Gothic",sans-serif}.kf{font:500 12px -apple-system,"Malgun Gothic",sans-serif}.kc{font:800 15px -apple-system,"Malgun Gothic",sans-serif;fill:#0033B8}.kc2{font:600 11px -apple-system,"Malgun Gothic",sans-serif;fill:#69707E}.ks{font:700 13px -apple-system,sans-serif;fill:#E8A33D}.kbd-svg a{cursor:pointer}.kbd-svg .kk{transition:opacity .13s}.kbd-svg a:hover rect{stroke-width:3}.kbd-svg .kk.dim{opacity:.17}.kbd-svg .kk.hit rect{stroke:#0F3363;stroke-width:3.5}</style>
 <rect x="0" y="0" width="116" height="272" rx="12" fill="#F4F7FD" stroke="#D8E2F2"/>
 <text x="58.0" y="132.0" text-anchor="middle" class="kc">Ctrl + Alt</text>
-<text x="58.0" y="154.0" text-anchor="middle" class="kc2">13개뿐입니다</text>
-<a href="#k-a-q" class="kk" data-c="fill" data-s="ctrl+alt+q 자동 채우기 자동채우기">
-<title>Ctrl+Alt+Q — 자동 채우기 · Ctrl+Z 로 되돌아감</title>
+<text x="58.0" y="154.0" text-anchor="middle" class="kc2">15개뿐입니다</text>
+<a href="#k-a-q" class="kk" data-c="fill" data-s="ctrl+alt+q 패턴 채우기 패턴채우기">
+<title>Ctrl+Alt+Q — 패턴 채우기 · Ctrl+Z 로 되돌아감</title>
 <rect x="132" y="0" width="96" height="86" rx="11" fill="#D6F1F5" stroke="#A9DDE6" stroke-width="1.5"/>
 <text x="180" y="38" text-anchor="middle" class="kl" fill="#0A6478">Q</text>
-<text x="180" y="62" text-anchor="middle" class="kf" fill="#0A6478" opacity="0.92">자동채우기</text>
+<text x="180" y="62" text-anchor="middle" class="kf" fill="#0A6478" opacity="0.92">패턴채우기</text>
 </a>
 <g class="kk ke"><title>Ctrl+Alt+W — 쓰지 않는 자리</title>
 <rect x="235" y="0" width="96" height="86" rx="11" fill="#F4F5F8" stroke="#E3E7EE" stroke-width="1.5"/>
@@ -995,10 +1007,12 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
 <rect x="956" y="0" width="96" height="86" rx="11" fill="#F4F5F8" stroke="#E3E7EE" stroke-width="1.5"/>
 <text x="1004" y="38" text-anchor="middle" class="kl" fill="#B4BAC6">O</text>
 </g>
-<g class="kk ke"><title>Ctrl+Alt+P — 쓰지 않는 자리</title>
-<rect x="1059" y="0" width="96" height="86" rx="11" fill="#F4F5F8" stroke="#E3E7EE" stroke-width="1.5"/>
-<text x="1107" y="38" text-anchor="middle" class="kl" fill="#B4BAC6">P</text>
-</g>
+<a href="#k-a-p" class="kk" data-c="filt" data-s="ctrl+alt+p 색칠된 행만 필터 색필터 중복 색">
+<title>Ctrl+Alt+P — 색칠된 행만 필터 · 다시 누르면 풀림</title>
+<rect x="1059" y="0" width="96" height="86" rx="11" fill="#DAF3E4" stroke="#B2E3C6" stroke-width="1.5"/>
+<text x="1107" y="38" text-anchor="middle" class="kl" fill="#0A6E3D">P</text>
+<text x="1107" y="62" text-anchor="middle" class="kf" fill="#0A6E3D" opacity="0.92">색필터</text>
+</a>
 <a href="#k-a-a" class="kk" data-c="fill" data-s="ctrl+alt+a 빠른 채우기 빠른채우기">
 <title>Ctrl+Alt+A — 빠른 채우기 · Ctrl+Z 로 되돌아감</title>
 <rect x="183" y="93" width="96" height="86" rx="11" fill="#D6F1F5" stroke="#A9DDE6" stroke-width="1.5"/>
@@ -1280,13 +1294,13 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
 <!-- ══════════ 시작하기 ══════════ -->
 <section id="start">
   <h2>시작하기</h2>
-  <p class="lead">단축키 42개를 다 외울 필요는 없습니다. 하나만 기억하세요.</p>
+  <p class="lead">단축키 45개를 다 외울 필요는 없습니다. 하나만 기억하세요.</p>
 
   <h3 id="rescue">기억이 안 날 때 &middot; 단축키가 안 먹을 때</h3>
 
   <div class="box info">
     <span class="bt">Ctrl + Shift + M &mdash; 이것만 기억하면 됩니다</span>
-    <p>마우스 위치에 메뉴가 뜹니다. 42개 기능을 전부 여기서 고를 수 있고,
+    <p>마우스 위치에 메뉴가 뜹니다. 45개 기능을 전부 여기서 고를 수 있고,
     항목마다 단축키가 적혀 있어 <b>조합이 Shift인지 Alt인지도 함께 확인</b>됩니다.
     설정 초기화·진단·다시 시작도 이 메뉴 안에 있습니다.</p>
     <p style="margin-top:9px"><b>단축키를 눌러도 아무 반응이 없을 때도 이 메뉴로 해결됩니다.</b>
@@ -1320,7 +1334,7 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
 <div class="shl"><span><i class="mk">Z</i>Ctrl+Z 로 되돌아감</span><span><i class="mk">↻</i>다시 누르면 풀림</span><span><i class="mk n">·</i>되돌릴 것이 없음</span><span><i class="mk x">✕</i>되돌릴 수 없음</span></div>
 <div class="sheet">
     <div class="g">
-    <p class="gh">편집<em>12</em></p>
+    <p class="gh">편집<em>13</em></p>
     <a class="r" href="#k-s-o"><span class="k">Ctrl+Shift+O</span><span class="f">새 창 열기</span><span class="mk n">·</span></a>
     <a class="r" href="#k-s-q"><span class="k">Ctrl+Shift+Q</span><span class="f">새 창으로 복사</span><span class="mk n">·</span></a>
     <a class="r" href="#k-s-x"><span class="k">Ctrl+Shift+X</span><span class="f">쉼표 형식</span><span class="mk">Z</span></a>
@@ -1333,15 +1347,16 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
     <a class="r" href="#k-a-z"><span class="k">Ctrl+Alt+Z</span><span class="f">가운데 정렬 ↔ 기본</span><span class="mk">Z</span></a>
     <a class="r" href="#k-a-s"><span class="k">Ctrl+Alt+S</span><span class="f">선택 영역의 가운데로</span><span class="mk">Z</span></a>
     <a class="r" href="#k-a-x"><span class="k">Ctrl+Alt+X</span><span class="f">서식 복사 / 붙여넣기</span><span class="mk">Z</span></a>
+    <a class="r" href="#k-s-9"><span class="k">Ctrl+Shift+9</span><span class="f">숨김 모두 풀기</span><span class="mk">Z</span></a>
     </div>
     <div class="g">
     <p class="gh">채우기·선택<em>7</em></p>
-    <a class="r" href="#k-s-1"><span class="k">Ctrl+Shift+1</span><span class="f">수식 아래로 채우기</span><span class="mk">Z</span></a>
+    <a class="r" href="#k-s-1"><span class="k">Ctrl+Shift+1</span><span class="f">같은 수식 그대로 아래로</span><span class="mk">Z</span></a>
     <a class="r" href="#k-s-2"><span class="k">Ctrl+Shift+2</span><span class="f">인덱스 열 삽입</span><span class="mk">Z</span></a>
     <a class="r" href="#k-s-3"><span class="k">Ctrl+Shift+3</span><span class="f">표 끝까지 선택</span><span class="mk n">·</span></a>
     <a class="r" href="#k-s-4"><span class="k">Ctrl+Shift+4</span><span class="f">위 칸 값으로 빈 칸 채우기</span><span class="mk">Z</span></a>
     <a class="r" href="#k-a-a"><span class="k">Ctrl+Alt+A</span><span class="f">빠른 채우기</span><span class="mk">Z</span></a>
-    <a class="r" href="#k-a-q"><span class="k">Ctrl+Alt+Q</span><span class="f">자동 채우기</span><span class="mk">Z</span></a>
+    <a class="r" href="#k-a-q"><span class="k">Ctrl+Alt+Q</span><span class="f">패턴 채우기</span><span class="mk">Z</span></a>
     <a class="r" href="#k-a-e"><span class="k">Ctrl+Alt+E</span><span class="f">머리글 위 행 제거</span><span class="mk">Z</span></a>
     </div>
     <div class="g">
@@ -1358,11 +1373,13 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
     <a class="r" href="#k-a-b"><span class="k">Ctrl+Alt+B</span><span class="f">열 머리글을 행 데이터로</span><span class="mk n">·</span></a>
     </div>
     <div class="g">
-    <p class="gh">필터<em>4</em></p>
+    <p class="gh">필터<em>6</em></p>
     <a class="r" href="#k-s-a"><span class="k">Ctrl+Shift+A</span><span class="f">필터 켜기 / 끄기</span><span class="mk">↻</span></a>
     <a class="r" href="#k-s-z"><span class="k">Ctrl+Shift+Z</span><span class="f">선택한 셀 값으로 필터</span><span class="mk">↻</span></a>
     <a class="r" href="#k-s-f"><span class="k">Ctrl+Shift+F</span><span class="f">고급필터 실행</span><span class="mk">↻</span></a>
     <a class="r" href="#k-s-r"><span class="k">Ctrl+Shift+R</span><span class="f">고급필터 조건 열 세팅</span><span class="mk">Z</span></a>
+    <a class="r" href="#k-a-p"><span class="k">Ctrl+Alt+P</span><span class="f">색칠된 행만 필터</span><span class="mk">↻</span></a>
+    <a class="r" href="#k-a-p"><span class="k">Ctrl+Alt+Shift+P</span><span class="f">색칠된 칸 전부 필터</span><span class="mk">↻</span></a>
     </div>
     <div class="g">
     <p class="gh">내보내기<em>2</em></p>
@@ -1383,14 +1400,14 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
     </div>
 
   <p style="font-size:12.5px; color:var(--gray-l); margin:14px 0 0; text-align:right">
-  <kbd>Ctrl</kbd>+<kbd>Shift</kbd> 29개 &nbsp;·&nbsp;
-  <kbd>Ctrl</kbd>+<kbd>Alt</kbd> 13개 &nbsp;·&nbsp; 모두 <b>42개</b></p>
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd> 30개 &nbsp;·&nbsp;
+  <kbd>Ctrl</kbd>+<kbd>Alt</kbd> 15개 &nbsp;·&nbsp; 모두 <b>45개</b></p>
 </section>
 
 <!-- ══════════ 도구별 설명 ══════════ -->
 <section id="tools">
   
-  <div class="sec-plain"><h2>도구별 설명</h2><p>42개 · 세 묶음으로 나눠 두었습니다</p></div>
+  <div class="sec-plain"><h2>도구별 설명</h2><p>45개 · 세 묶음으로 나눠 두었습니다</p></div>
   
 
   <p class="zoomhint">캡처 이미지를 클릭하면 크게 볼 수 있습니다.
@@ -1412,6 +1429,78 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
     손이 제일 많이 가는 것들입니다. 한두 문단씩.</p>
     <p style="margin-top:6px"><b><a href="#rest" style="color:var(--ok-ink)">나머지 도구 16개</a></b> &mdash;
     설명이 길 필요 없는 것들이라 표로 묶었습니다.</p>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════════════════
+     v1.2.2 새 기능
+     ══════════════════════════════════════════════ -->
+<section id="v122">
+  <h2>v1.2.2 새 기능 <span style="font-size:15px; color:var(--gray-l); font-weight:500">5가지</span></h2>
+  <p class="lead">2026년 12월 13일 업데이트입니다. 단축키가 3개 늘어 45개가 되었고, 헷갈리던 채우기 세 가지를 다듬었습니다.</p>
+
+  <!-- ─── Ctrl+Alt+P ─── -->
+  <div class="tool big" id="k-a-p">
+    <div class="tool-h"><span class="k">Ctrl+Alt+P</span><span class="nm">색칠된 행만 필터</span>
+      <span class="new">NEW</span><span class="u y">필터만, 지우지 않음</span></div>
+    <p>중복 색칠로 칠해진 행을 색 상관없이 한 번에 필터로 겁니다.</p>
+    <p>Excel 기본 색 필터는 한 번에 한 색만 고를 수 있습니다. 이 키는 노랑, 초록, 파랑이 섞여 있어도 전부 함께 보여 줍니다.</p>
+    <ol>
+      <li>색을 볼 열의 아무 칸에나 커서를 두고 Ctrl+Alt+P 를 누릅니다. 색칠된 칸을 찾아 누를 필요가 없습니다.</li>
+      <li>상태 표시줄에 남은 행 수와 색 종류 수가 나옵니다. 아무것도 지우지 않습니다.</li>
+      <li>같은 키를 다시 누르면 그 열의 필터가 풀립니다.</li>
+    </ol>
+    <ul>
+      <li>중복 색칠(Ctrl+Shift+D, Ctrl+Shift+V)이 쓰는 색만 봅니다. 그 열에 중복 색이 없으면 색칠된 칸 전부를 기준으로 겁니다.</li>
+      <li>여러 열을 함께 고르면 모든 열이 색칠된 행만 남깁니다.</li>
+      <li>같은 값인데 색이 없는 행은 숨겨서 정확히 색칠된 행만 남깁니다. 해제하면 다시 보입니다.</li>
+    </ul>
+    <h4>Ctrl+Alt+Shift+P · 색칠된 칸 전부 필터</h4>
+    <p>손으로 칠한 형광 색까지, 색이 칠해진 칸이면 모두 보여 줍니다. 쓰는 법은 Ctrl+Alt+P 와 같습니다.</p>
+  </div>
+
+  <!-- ─── Ctrl+Shift+9 ─── -->
+  <div class="tool big" id="k-s-9">
+    <div class="tool-h"><span class="k">Ctrl+Shift+9</span><span class="nm">숨김 모두 풀기</span>
+      <span class="new">NEW</span><span class="u y">Ctrl+Z 가능</span></div>
+    <p>숨긴 행과 숨긴 열을 한 번에 모두 풉니다.</p>
+    <ul>
+      <li>칸 하나만 선택하고 누르면 시트 전체, 범위를 선택하고 누르면 그 범위 안만 풉니다.</li>
+      <li>필터가 걸려 있으면 먼저 묻습니다. [예]는 필터까지 해제하고 모두 보이기, [아니요]는 필터는 그대로 두고 손으로 숨긴 것만 풀기입니다.</li>
+      <li>Ctrl+Z 를 누르면 다시 숨겨집니다. 필터까지 해제한 경우는 되돌릴 수 없습니다.</li>
+      <li>Excel 기본 Ctrl+Shift+9(숨긴 행 취소)를 대신합니다. 열까지 한 번에 풀고, 전체를 먼저 선택할 필요가 없습니다.</li>
+    </ul>
+  </div>
+
+  <!-- ─── 채우기 세 가지 ─── -->
+  <div class="tool big" id="v122-fill">
+    <div class="tool-h"><span class="k">Ctrl+Shift+1 · Q · A</span><span class="nm">채우기 세 가지, 이렇게 다릅니다</span>
+      <span class="new">NEW</span><span class="u y">커서 위치 걱정 덜기</span></div>
+    <div class="tbl-wrap">
+    <table>
+      <thead><tr><th style="width:150px">키</th><th>이름</th><th>커서 두는 곳</th><th>하는 일</th></tr></thead>
+      <tbody>
+        <tr><td><a class="kl-a" href="#k-s-1"><kbd>Ctrl+Shift+1</kbd></a></td><td>같은 수식 그대로 아래로</td><td>수식 칸 (바로 아래 빈 칸도 됨)</td><td>같은 수식을 표 끝까지</td></tr>
+        <tr><td><a class="kl-a" href="#k-a-q"><kbd>Ctrl+Alt+Q</kbd></a></td><td>패턴 채우기</td><td>패턴 칸 2개 이상 선택</td><td>1, 2 → 3, 4, 5 처럼 이어서</td></tr>
+        <tr><td><a class="kl-a" href="#k-a-a"><kbd>Ctrl+Alt+A</kbd></a></td><td>빠른 채우기</td><td>예시 아래 빈 칸 (예시 칸도 됨)</td><td>예시를 보고 나머지를 채움</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <h4>v1.2.2 에서 달라진 점</h4>
+    <ul>
+      <li>Ctrl+Shift+1 은 수식 바로 아래 빈 칸에서 눌러도 위의 수식을 찾아 내립니다.</li>
+      <li>Ctrl+Shift+1 은 필터나 숨김으로 가려진 행이 있으면 보이는 행만 채울지 먼저 묻습니다.</li>
+      <li>Ctrl+Alt+Q 는 이름이 자동 채우기에서 패턴 채우기로 바뀌었습니다. 1칸만 고르면 같은 값이 복사된다고 먼저 알려 줍니다.</li>
+      <li>Ctrl+Alt+A 는 예시 칸 위에서 눌러도 예시를 덮어쓰지 않고 바로 아래 빈 칸부터 채웁니다.</li>
+      <li>Ctrl+Alt+A 는 표 중간에 빈 행이 있어도 표 끝까지 채웁니다. 빈 행은 비워 두고, 001 같은 앞자리 0도 그대로 둡니다.</li>
+    </ul>
+  </div>
+
+  <div class="box info">
+    <span class="bt">그 밖에 달라진 것</span>
+    <p>머리글로 찾기(Ctrl+Alt+H) 창의 [필터 해제] 버튼이 행 색칠 모드에서는 [색칠 해제]로 바뀝니다. 여러 번 칠한 것도 한 번에, 칠하기 전 원래 색으로 되돌립니다.</p>
+    <p style="margin-top:6px">단축키를 연달아 눌러도 마지막 안내가 상태 표시줄에 4초 동안 제대로 보입니다.</p>
+    <p style="margin-top:6px">고급필터(Ctrl+Shift+F) 조건이 한 열에 1,000개를 넘으면 더 빠른 Ctrl+Alt+H 를 상태 표시줄에서 알려 줍니다.</p>
   </div>
 </section>
 
@@ -1452,7 +1541,7 @@ figcaption{font-size:12.5px; color:var(--gray); margin-top:7px; padding-left:2px
       <li>창은 띄운 채로 시트를 볼 수 있습니다. 값을 바꿔 가며 계속 찾을 수 있습니다.</li>
       <li>앞뒤 공백, 대소문자, 숫자와 텍스트 차이는 무시합니다. 00123 과 123 은 같은 값으로 찾습니다.</li>
       <li>못 찾은 값은 창 아래에 나오고, [못 찾은 값 복사]로 바로 복사됩니다.</li>
-      <li>[필터 해제]를 누르면 필터가 풀립니다. 행 색칠은 시트를 클릭한 뒤 Ctrl+Z로 되돌립니다.</li>
+      <li>[필터 해제]를 누르면 필터가 풀립니다. 행 색칠은 [색칠 해제]로 칠하기 전 색으로 되돌립니다.</li>
     </ul>
 
     <h4>새 시트로 (입력 순서)</h4>
@@ -1901,8 +1990,7 @@ B007
   <div class="tool big" id="k-a-a">
     <div class="tool-h"><span class="k">Ctrl+Alt+A</span><span class="nm">빠른 채우기 &mdash; Ctrl+E 업그레이드</span><span class="u y">Ctrl+Z 가능</span></div>
 
-    <p>Excel의 <kbd>Ctrl</kbd>+<kbd>E</kbd>(빠른 채우기)는 <b>채울 범위를 직접 드래그해야</b> 합니다.
-    이 도구는 <b>범위 지정 없이 표 끝까지</b> 알아서 채웁니다.</p>
+    <p>Excel의 <kbd>Ctrl</kbd>+<kbd>E</kbd> 빠른 채우기는 <b>표 중간에 빈 행이 있으면 거기서 멈춥니다.</b> 끝까지 채우려면 범위를 직접 잡아야 합니다. <b>이 도구는 범위를 잡지 않아도 빈 행을 건너 표 끝까지 채웁니다.</b></p>
 
     <div class="ba">
       <figure>
@@ -1922,6 +2010,7 @@ B007
       <p><b>커서 위쪽이 예시</b>이고, <b>커서부터 표 끝까지</b>가 채울 곳입니다.</p>
       <p style="margin-top:6px">예시가 <b>1칸이면 확인창</b>이 뜹니다. 2칸 이상이 훨씬 정확합니다.</p>
       <p style="margin-top:6px">규칙을 못 읽으면 <b>안내만 뜨고 아무것도 바뀌지 않습니다.</b></p>
+      <p style="margin-top:6px">중간의 빈 행은 비워 두고 그 아래까지 이어서 채웁니다. 001 같은 앞자리 0도 그대로 둡니다.</p>
     </div>
 
     <h4>Ctrl+Alt+A 와 Ctrl+Alt+Q 의 차이</h4>
@@ -1930,7 +2019,7 @@ B007
     <table>
       <thead><tr><th style="width:110px"></th>
         <th><a class="kl-a" href="#k-a-a"><kbd>Ctrl+Alt+A</kbd></a> 빠른 채우기</th>
-        <th><a class="kl-a" href="#k-a-q"><kbd>Ctrl+Alt+Q</kbd></a> 자동 채우기</th></tr></thead>
+        <th><a class="kl-a" href="#k-a-q"><kbd>Ctrl+Alt+Q</kbd></a> 패턴 채우기</th></tr></thead>
       <tbody>
         <tr><td><b>하는 일</b></td>
           <td><b>옆 열을 보고</b> 문자열을 쪼개거나 합침</td>
@@ -1967,7 +2056,7 @@ B007
 
   <div class="tool" id="k-s-m">
     <div class="tool-h"><span class="k">Ctrl+Shift+M</span><span class="nm">업무도구 메뉴</span><span class="u d">해당 없음</span></div>
-    <p>마우스 위치에 메뉴가 뜹니다. <b>42개 전부 여기 있습니다.</b>
+    <p>마우스 위치에 메뉴가 뜹니다. <b>45개 전부 여기 있습니다.</b>
     항목마다 단축키가 함께 적혀 있어 조합을 확인하는 용도로도 좋습니다.
     단축키가 없는 <b>고급필터 범위 확인 · 쉼표 형식 모양 · 설정 초기화 · 업무도구 다시 시작 ·
     진단 / 버전 정보</b>도 이 안에 있습니다.</p>
@@ -2176,7 +2265,7 @@ B007
   </div>
 
   <div class="tool" id="k-s-1">
-    <div class="tool-h"><span class="k">Ctrl+Shift+1</span><span class="nm">수식 아래로 채우기</span><span class="u y">Ctrl+Z 가능</span></div>
+    <div class="tool-h"><span class="k">Ctrl+Shift+1</span><span class="nm">같은 수식 그대로 아래로</span><span class="u y">Ctrl+Z 가능</span></div>
     <p>수식을 넣은 칸에 커서를 두고 누르면 <b>표 끝까지</b> 채웁니다.
     채우기 핸들을 더블클릭하거나 끝까지 드래그할 필요가 없습니다.</p>
     <p><b>서식은 건드리지 않고 수식과 값만</b> 채웁니다.
@@ -2191,7 +2280,7 @@ B007
   </div>
 
   <div class="tool" id="k-a-q">
-    <div class="tool-h"><span class="k">Ctrl+Alt+Q</span><span class="nm">자동 채우기 (패턴)</span><span class="u y">Ctrl+Z 가능</span></div>
+    <div class="tool-h"><span class="k">Ctrl+Alt+Q</span><span class="nm">패턴 채우기</span><span class="u y">Ctrl+Z 가능</span></div>
     <p><code>1,2,3</code> / <code>월,화,수</code> / 날짜 / <code>P-001,P-002</code> 같은
     <b>연속 패턴</b>을 표 끝까지 늘립니다. 채우기 핸들을 끝까지 드래그할 필요가 없습니다.</p>
     <p><b>씨앗은 2칸 이상</b> 두세요. 1칸이면 같은 값이 그대로 복사됩니다.
@@ -2467,13 +2556,13 @@ B007
   <div class="box info">
     <span class="bt">그래도 안 먹으면</span>
     <p><b>메뉴에서 직접 고르시면</b> 됩니다.
-    13개 모두 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> 메뉴 안에 있고,
+    15개 모두 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> 메뉴 안에 있고,
     항목마다 단축키가 함께 적혀 있습니다.</p>
     <p style="margin-top:8px">그래도 이상하면 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> →
     <b>업무도구 다시 시작</b>을 눌러 보세요.</p>
   </div>
 
-  <p>참고로 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>로 넘어간 13개는 이것들입니다.</p>
+  <p>참고로 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>로 넘어간 15개는 이것들입니다.</p>
   <div class="tbl-wrap">
 <table>
     <thead><tr><th style="width:150px">단축키</th><th>기능</th></tr></thead>
@@ -2482,7 +2571,7 @@ B007
     <tr><td><a class="kl-a" href="#k-a-s"><kbd>Ctrl+Alt+S</kbd></a></td><td>선택 영역의 가운데로</td></tr>
     <tr><td><a class="kl-a" href="#k-a-x"><kbd>Ctrl+Alt+X</kbd></a></td><td>서식 복사 / 붙여넣기</td></tr>
     <tr><td><a class="kl-a" href="#k-a-a"><kbd>Ctrl+Alt+A</kbd></a></td><td>빠른 채우기</td></tr>
-    <tr><td><a class="kl-a" href="#k-a-q"><kbd>Ctrl+Alt+Q</kbd></a></td><td>자동 채우기</td></tr>
+    <tr><td><a class="kl-a" href="#k-a-q"><kbd>Ctrl+Alt+Q</kbd></a></td><td>패턴 채우기</td></tr>
     <tr><td><a class="kl-a" href="#k-a-e"><kbd>Ctrl+Alt+E</kbd></a></td><td>머리글 위 행 제거</td></tr>
     <tr><td><a class="kl-a" href="#k-a-g"><kbd>Ctrl+Alt+G</kbd></a></td><td>SUBTOTAL 개수</td></tr>
     <tr><td><a class="kl-a" href="#k-a-d"><kbd>Ctrl+Alt+D</kbd></a></td><td>두 열 비교</td></tr>
@@ -2491,6 +2580,8 @@ B007
     <tr><td><a class="kl-a" href="#k-a-h"><kbd>Ctrl+Alt+H</kbd></a></td><td>머리글로 찾기 (여러 값 한 번에)</td></tr>
     <tr><td><a class="kl-a" href="#k-a-l"><kbd>Ctrl+Alt+L</kbd></a></td><td>목록 만들기 ('a', 'b', 'c')</td></tr>
     <tr><td><a class="kl-a" href="#k-a-sz"><kbd>Ctrl+Alt+Shift+Z</kbd></a></td><td>선택한 값 빼고 필터 (필터만, 지우지 않음)</td></tr>
+    <tr><td><a class="kl-a" href="#k-a-p"><kbd>Ctrl+Alt+P</kbd></a></td><td>색칠된 행만 필터 (중복 색, 여러 색 한 번에)</td></tr>
+    <tr><td><a class="kl-a" href="#k-a-p"><kbd>Ctrl+Alt+Shift+P</kbd></a></td><td>색칠된 칸 전부 필터 (손으로 칠한 색 포함)</td></tr>
     </tbody></table>
   </div>
 </section>
@@ -2504,6 +2595,7 @@ B007
     <span class="bt">Ctrl+Shift+B &mdash; 다른 프로그램이 가로챕니다</span>
     <p>일부 PC 환경에서 <b>다른 상주 프로그램이 이 키를 먼저 가져가는 것</b>이 확인되어
     기능을 옮겼습니다. 같은 이유로 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>도 쓰지 않습니다.</p>
+    <p style="margin-top:6px">Ctrl+Alt+C 도 같은 이유로 비워 둡니다. 회사 PC 에서는 코파일럿이 이 키를 가져가는 경우가 확인되었습니다.</p>
     <div class="tbl-wrap">
     <table style="margin:10px 0 0">
       <thead><tr><th style="width:170px">예전 키</th><th style="width:170px">지금 키</th><th>기능</th></tr></thead>
@@ -2530,10 +2622,11 @@ B007
   <table>
     <thead><tr><th style="width:150px">단축키</th><th style="width:38%">Excel 원래 기능</th><th>업무도구에서는</th></tr></thead>
     <tbody>
-      <tr><td><a class="kl-a" href="#k-s-1"><kbd>Ctrl+Shift+1</kbd></a></td><td>표시 형식 &mdash; 쉼표</td><td>수식 아래로 채우기</td></tr>
+      <tr><td><a class="kl-a" href="#k-s-1"><kbd>Ctrl+Shift+1</kbd></a></td><td>표시 형식 &mdash; 쉼표</td><td>같은 수식 그대로 아래로</td></tr>
       <tr><td><a class="kl-a" href="#k-s-2"><kbd>Ctrl+Shift+2</kbd></a></td><td>표시 형식 &mdash; 시간</td><td>인덱스 열 삽입</td></tr>
       <tr><td><a class="kl-a" href="#k-s-3"><kbd>Ctrl+Shift+3</kbd></a></td><td>표시 형식 &mdash; 날짜</td><td>표 끝까지 선택</td></tr>
       <tr><td><a class="kl-a" href="#k-s-4"><kbd>Ctrl+Shift+4</kbd></a></td><td>표시 형식 &mdash; 통화</td><td>위 칸 값으로 빈 칸 채우기</td></tr>
+      <tr><td><a class="kl-a" href="#k-s-9"><kbd>Ctrl+Shift+9</kbd></a></td><td>숨긴 행 취소</td><td>숨긴 행·열 모두 풀기 (선택하면 그 안만)</td></tr>
       <tr><td><a class="kl-a" href="#k-s-a"><kbd>Ctrl+Shift+A</kbd></a></td><td>함수 인수 이름 삽입</td><td>필터 켜기 / 끄기</td></tr>
       <tr><td><a class="kl-a" href="#k-s-f"><kbd>Ctrl+Shift+F</kbd></a></td><td>글꼴 대화상자</td><td>고급필터 실행</td></tr>
       <tr><td><a class="kl-a" href="#k-s-p"><kbd>Ctrl+Shift+P</kbd></a></td><td>글꼴 대화상자</td><td>암호 설정</td></tr>
@@ -2688,7 +2781,7 @@ B007
 
   <div class="faq">
     <p class="q">Ctrl+Shift+1을 눌렀는데 쉼표가 안 들어갑니다</p>
-    <p class="a">v1.1에서 <b>수식 아래로 채우기</b>로 바뀌었습니다.
+    <p class="a">v1.1에서 <b>같은 수식 그대로 아래로</b>로 바뀌었습니다.
     쉼표 형식은 <a href="#k-s-x" style="color:var(--blue)"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd></a>입니다.
     → <a href="#override" style="color:var(--blue)">기본 단축키를 덮는 것들</a></p>
   </div>
@@ -2842,7 +2935,7 @@ B007
 </section>
 
 <div class="foot">
-  <span>Excel 업무도구 v1.2 사용설명서</span>
+  <span>Excel 업무도구 v1.2.2 사용설명서</span>
   <span>Made by SH in Korea &nbsp;·&nbsp;
     <a class="src" href="https://oditso.com" target="_blank" rel="noopener">oditso.com</a></span>
   
@@ -3179,6 +3272,83 @@ B007
      주의: 캡처 이미지는 한국어 Excel 화면이므로 함께 교체해야 합니다.
      ══════════════════════════════════════════════════════════ */
   var EN = {
+    "빠른 채우기는": "Flash Fill",
+    "표 중간에 빈 행이 있으면 거기서 멈춥니다.": "stops at the first empty row in the middle of a table.",
+    "끝까지 채우려면 범위를 직접 잡아야 합니다.": "To fill to the end you have to select the range yourself.",
+    "이 도구는 범위를 잡지 않아도 빈 행을 건너 표 끝까지 채웁니다.": "This tool fills past empty rows to the end of the table, with no range to select.",
+    "중간의 빈 행은 비워 두고 그 아래까지 이어서 채웁니다. 001 같은 앞자리 0도 그대로 둡니다.": "Empty rows in the middle stay empty and filling carries on below them. Leading zeros such as 001 are kept.",
+    "Ctrl+Alt+A 는 표 중간에 빈 행이 있어도 표 끝까지 채웁니다. 빈 행은 비워 두고, 001 같은 앞자리 0도 그대로 둡니다.": "Ctrl+Alt+A now fills to the end of the table even past empty rows. Empty rows stay empty, and leading zeros such as 001 are kept.",
+    "v1.2.2 새 기능": "New in v1.2.2",
+    "5가지": "5 things",
+    "2026년 12월 13일 업데이트입니다. 단축키가 3개 늘어 45개가 되었고, 헷갈리던 채우기 세 가지를 다듬었습니다.": "The 13 December 2026 update. Three new shortcuts make 45, and the three fill tools are easier to tell apart.",
+    "색칠된 행만 필터": "Filter Coloured Rows",
+    "필터만, 지우지 않음": "filter only, nothing deleted",
+    "중복 색칠로 칠해진 행을 색 상관없이 한 번에 필터로 겁니다.": "Filters to the rows coloured by the duplicate tools, whatever the colour, all at once.",
+    "Excel 기본 색 필터는 한 번에 한 색만 고를 수 있습니다. 이 키는 노랑, 초록, 파랑이 섞여 있어도 전부 함께 보여 줍니다.": "Excel's own colour filter takes one colour at a time. This key shows yellow, green and blue rows together.",
+    "색을 볼 열의 아무 칸에나 커서를 두고 Ctrl+Alt+P 를 누릅니다. 색칠된 칸을 찾아 누를 필요가 없습니다.": "Put the cursor anywhere in the column and press Ctrl+Alt+P. There is no need to find a coloured cell first.",
+    "상태 표시줄에 남은 행 수와 색 종류 수가 나옵니다. 아무것도 지우지 않습니다.": "The status bar shows how many rows are left and how many colours. Nothing is deleted.",
+    "같은 키를 다시 누르면 그 열의 필터가 풀립니다.": "Press the same keys again to clear that column's filter.",
+    "중복 색칠(Ctrl+Shift+D, Ctrl+Shift+V)이 쓰는 색만 봅니다. 그 열에 중복 색이 없으면 색칠된 칸 전부를 기준으로 겁니다.": "It looks only at the colours the duplicate tools (Ctrl+Shift+D, Ctrl+Shift+V) use. If the column has none, it uses every filled cell instead.",
+    "여러 열을 함께 고르면 모든 열이 색칠된 행만 남깁니다.": "Pick several columns and only rows coloured in all of them stay.",
+    "같은 값인데 색이 없는 행은 숨겨서 정확히 색칠된 행만 남깁니다. 해제하면 다시 보입니다.": "Rows with the same value but no colour are hidden too, so exactly the coloured rows stay. Clearing brings them back.",
+    "Ctrl+Alt+Shift+P · 색칠된 칸 전부 필터": "Ctrl+Alt+Shift+P · Filter All Coloured Cells",
+    "손으로 칠한 형광 색까지, 색이 칠해진 칸이면 모두 보여 줍니다. 쓰는 법은 Ctrl+Alt+P 와 같습니다.": "Every filled cell counts, highlights you painted by hand included. Used the same way as Ctrl+Alt+P.",
+    "숨김 모두 풀기": "Unhide All",
+    "Ctrl+Z 가능": "Ctrl+Z works",
+    "숨긴 행과 숨긴 열을 한 번에 모두 풉니다.": "Unhides every hidden row and column at once.",
+    "칸 하나만 선택하고 누르면 시트 전체, 범위를 선택하고 누르면 그 범위 안만 풉니다.": "With one cell selected it covers the whole sheet; with a range selected, only that range.",
+    "필터가 걸려 있으면 먼저 묻습니다. [예]는 필터까지 해제하고 모두 보이기, [아니요]는 필터는 그대로 두고 손으로 숨긴 것만 풀기입니다.": "If a filter is on, it asks first. [Yes] clears the filter too and shows everything; [No] keeps the filter and unhides only what was hidden by hand.",
+    "Ctrl+Z 를 누르면 다시 숨겨집니다. 필터까지 해제한 경우는 되돌릴 수 없습니다.": "Ctrl+Z hides them again. It cannot be undone when the filter was cleared too.",
+    "Excel 기본 Ctrl+Shift+9(숨긴 행 취소)를 대신합니다. 열까지 한 번에 풀고, 전체를 먼저 선택할 필요가 없습니다.": "It replaces Excel's own Ctrl+Shift+9 (unhide rows): columns come back too, and there is no need to select everything first.",
+    "Ctrl+Shift+1 · Q · A": "Ctrl+Shift+1 · Q · A",
+    "채우기 세 가지, 이렇게 다릅니다": "The three fill tools, side by side",
+    "커서 위치 걱정 덜기": "less worry about where the cursor is",
+    "키": "Key",
+    "이름": "Name",
+    "커서 두는 곳": "Where the cursor goes",
+    "하는 일": "What it does",
+    "같은 수식 그대로 아래로": "Fill Formula Down",
+    "수식 칸 (바로 아래 빈 칸도 됨)": "the formula cell (or the empty cell just under it)",
+    "같은 수식을 표 끝까지": "the same formula to the end of the table",
+    "패턴 채우기": "Pattern Fill",
+    "패턴 칸 2개 이상 선택": "select two or more pattern cells",
+    "1, 2 → 3, 4, 5 처럼 이어서": "carries on, 1, 2 → 3, 4, 5",
+    "빠른 채우기": "Flash Fill",
+    "예시 아래 빈 칸 (예시 칸도 됨)": "the empty cell under the examples (or an example cell)",
+    "예시를 보고 나머지를 채움": "fills the rest from your examples",
+    "v1.2.2 에서 달라진 점": "What changed in v1.2.2",
+    "Ctrl+Shift+1 은 수식 바로 아래 빈 칸에서 눌러도 위의 수식을 찾아 내립니다.": "Ctrl+Shift+1 run on the empty cell just under a formula uses that formula.",
+    "Ctrl+Shift+1 은 필터나 숨김으로 가려진 행이 있으면 보이는 행만 채울지 먼저 묻습니다.": "Ctrl+Shift+1 asks first whether to fill visible rows only when a filter or hiding is in the way.",
+    "Ctrl+Alt+Q 는 이름이 자동 채우기에서 패턴 채우기로 바뀌었습니다. 1칸만 고르면 같은 값이 복사된다고 먼저 알려 줍니다.": "Ctrl+Alt+Q is now called Pattern Fill. With one cell picked it says first that the same value will be copied.",
+    "Ctrl+Alt+A 는 예시 칸 위에서 눌러도 예시를 덮어쓰지 않고 바로 아래 빈 칸부터 채웁니다.": "Ctrl+Alt+A run on an example cell no longer overwrites the examples; it starts at the first empty cell below.",
+    "그 밖에 달라진 것": "Other changes",
+    "머리글로 찾기(Ctrl+Alt+H) 창의 [필터 해제] 버튼이 행 색칠 모드에서는 [색칠 해제]로 바뀝니다. 여러 번 칠한 것도 한 번에, 칠하기 전 원래 색으로 되돌립니다.": "In the Find by Header (Ctrl+Alt+H) window, the [Clear filter] button becomes [Clear colour] in colour mode. It puts back the original colours, all colourings at once.",
+    "단축키를 연달아 눌러도 마지막 안내가 상태 표시줄에 4초 동안 제대로 보입니다.": "Pressing shortcuts one after another, the last message now stays in the status bar for the full 4 seconds.",
+    "고급필터(Ctrl+Shift+F) 조건이 한 열에 1,000개를 넘으면 더 빠른 Ctrl+Alt+H 를 상태 표시줄에서 알려 줍니다.": "When an advanced filter (Ctrl+Shift+F) has more than 1,000 criteria in one column, the status bar points to the faster Ctrl+Alt+H.",
+    "v1.2.2 새 기능 ": "New in v1.2.2 ",
+    "Alt+P": "Alt+P",
+    "Shift+9": "Shift+9",
+    "채우기": "Fill",
+    "세 가지 차이": "The three fills",
+    "색칠된 칸 전부 필터": "Filter All Coloured Cells",
+    "선택한 값 빼고 필터 (필터만, 지우지 않음)": "Filter Out Selected Values (filter only, nothing deleted)",
+    "색칠된 행만 필터 (중복 색, 여러 색 한 번에)": "Filter Coloured Rows (duplicate colours, all at once)",
+    "색칠된 칸 전부 필터 (손으로 칠한 색 포함)": "Filter All Coloured Cells (hand-painted colours too)",
+    "숨긴 행 취소": "Unhide rows",
+    "숨긴 행·열 모두 풀기 (선택하면 그 안만)": "unhide all rows and columns (inside the selection, if one)",
+    "Ctrl+Alt+P — 색칠된 행만 필터 · 다시 누르면 풀림": "Ctrl+Alt+P — Filter Coloured Rows · press again to clear",
+    "색필터": "Colour filter",
+    "ctrl+alt+p 색칠된 행만 필터 색필터 중복 색": "ctrl+alt+p filter coloured rows colour filter duplicate colour",
+    "Ctrl+Shift+9 — 숨김 모두 풀기 · Ctrl+Z 로 되돌아감": "Ctrl+Shift+9 — Unhide All · Ctrl+Z undoes it",
+    "숨김풀기": "Unhide",
+    "ctrl+shift+9 숨김 모두 풀기 숨김풀기 숨기기 취소": "ctrl+shift+9 unhide all unhide",
+    "Ctrl+Alt+C 도 같은 이유로 비워 둡니다. 회사 PC 에서는 코파일럿이 이 키를 가져가는 경우가 확인되었습니다.": "Ctrl+Alt+C stays empty for the same reason. On some office PCs, Copilot takes this key.",
+    "Ctrl+Alt+Q — 패턴 채우기 · Ctrl+Z 로 되돌아감": "Ctrl+Alt+Q — Pattern Fill · Ctrl+Z undoes it",
+    "패턴채우기": "Pattern fill",
+    "ctrl+alt+q 패턴 채우기 패턴채우기": "ctrl+alt+q pattern fill",
+    "Ctrl+Shift+1 — 같은 수식 그대로 아래로 · Ctrl+Z 로 되돌아감": "Ctrl+Shift+1 — Fill Formula Down · Ctrl+Z undoes it",
+    "ctrl+shift+1 같은 수식 그대로 아래로 수식채우기": "ctrl+shift+1 fill formula down fill formula",
+    "[필터 해제]를 누르면 필터가 풀립니다. 행 색칠은 [색칠 해제]로 칠하기 전 색으로 되돌립니다.": "[Clear filter] clears the filter. In colour mode the same button reads [Clear colour] and puts the original colours back.",
     "v1.2 새 기능": "New in v1.2",
     "3가지": "3 things",
     "2026년 12월 업데이트입니다. 새 단축키 2개가 늘었고, 고급필터에 안전장치가 들어갔습니다.": "The December 2026 update. Two new shortcuts, and safety checks for the advanced filter.",
@@ -3231,9 +3401,9 @@ B007
     "기억한 범위를 지우려면": "To forget the remembered ranges",
     "Ctrl+Shift+M 메뉴에서 고급필터 범위 확인을 누르고 [예]를 고르세요.": "In the Ctrl+Shift+M menu, choose Show Advanced Filter Range and answer [Yes].",
     "모두": "Total",
-    "v1.2 사용설명서": "v1.2 User Guide",
-    "자주 쓰는 기능을 단축키로 · v1.2": "Everyday jobs on one key · v1.2",
-    "Excel 업무도구 v1.2 사용설명서": "Excel Work Tools v1.2 User Guide",
+    "v1.2.2 사용설명서": "v1.2.2 User Guide",
+    "자주 쓰는 기능을 단축키로 · v1.2.2": "Everyday jobs on one key · v1.2.2",
+    "Excel 업무도구 v1.2.2 사용설명서": "Excel Work Tools v1.2.2 User Guide",
     "머리글로 찾기 (여러 값 한 번에)": "Find by Header (many values at once)",
     "목록 만들기 ('a', 'b', 'c')": "Make List ('a', 'b', 'c')",
     "고급필터 조건 열 세팅": "Set Up Criteria Columns",
@@ -3281,8 +3451,8 @@ B007
     "다른 열에 걸린 필터는 그대로 둡니다. 고르는 값 개수에 제한은 없습니다.": "Filters on other columns stay as they are. There is no limit on how many values you pick.",
     "조건 값 개수에 제한이 없습니다. 몇만 개도 빈 줄이 나올 때까지 전부 읽고, 실행 후 상태 표시줄에 조건 줄 수와 결과 건수가 나옵니다.": "There is no limit on criteria values. Tens of thousands are read up to the first blank row, and the status bar shows the number of criteria rows and results.",
     "선택한 값 빼고 필터 (필터만, 지우지 않음)": "Filter Out Selected Values (filter only, nothing deleted)",
-    "42개": "42",
-    "13개": "13",
+    "45개": "45",
+    "15개": "15",
     "Ctrl+Alt+H — 머리글로 찾기 · 색칠은 Ctrl+Z 로 되돌아감": "Ctrl+Alt+H — Find by Header · Ctrl+Z undoes the colours",
     "Ctrl+Alt+L — 목록 만들기 · 원본은 그대로": "Ctrl+Alt+L — Make List · cells are not changed",
     "머리글찾기": "Find hdr",
@@ -3294,20 +3464,20 @@ B007
     "백업 위치:": "Backup location:",
     "파일을": "file and put it into the",
     "이름으로 넣으면 돌아옵니다.": "under that name, and it is back.",
-    "실행할 수 있게 묶어둔 매크로입니다.\n  쉼표 넣기, 텍스트를 숫자로 바꾸기, 중복 찾기, 두 열 대조, 빠른 채우기, 피벗 만들기 같은\n  손이 자주 가는 작업들입니다. 총 42개.": "to a single key each.\n  Adding thousands separators, turning text into numbers, finding duplicates, comparing two columns, flash fill, building a pivot —\n  the things your hands keep reaching for. 42 of them.",
-    "42개를 외우실 필요 없습니다. 아래": "There is no need to memorise 42. Get the",
-    "42개는 처음 보는 사람에게 너무 많습니다. 이 다섯 개만 익숙해지시면 됩니다.": "42 is too many to meet at once. These five are enough to start.",
-    "가 13개입니다.": "has 13.",
-    "까지 써서 29개가 되었고,\n    더 넣을 자리가 없어 나머지 13개가": "were used too, making 29,\n    and with no room left the other 13 moved to",
-    "13개. 회색은 아직 쓰지 않는 자리입니다": "13 of them. Grey means not used yet",
-    "13개뿐입니다": "only 13",
-    "단축키 42개를 다 외울 필요는 없습니다. 하나만 기억하세요.": "There is no need to memorise all 42. Remember one.",
-    "마우스 위치에 메뉴가 뜹니다. 42개 기능을 전부 여기서 고를 수 있고,\n    항목마다 단축키가 적혀 있어": "A menu opens where the mouse is. All 42 features are in it, and\n    each item prints its shortcut, so you can also",
-    "13개  ·  모두": "13  ·  all",
-    "42개 · 세 묶음으로 나눠 두었습니다": "42 of them · sorted into three groups",
-    "42개 전부 여기 있습니다.": "All 42 are in it.",
-    "됩니다.\n    13개 모두": ".\n    All 13 are in the",
-    "로 넘어간 13개는 이것들입니다.": ".",
+    "실행할 수 있게 묶어둔 매크로입니다.\n  쉼표 넣기, 텍스트를 숫자로 바꾸기, 중복 찾기, 두 열 대조, 빠른 채우기, 피벗 만들기 같은\n  손이 자주 가는 작업들입니다. 총 45개.": "to a single key each.\n  Adding thousands separators, turning text into numbers, finding duplicates, comparing two columns, flash fill, building a pivot —\n  the things your hands keep reaching for. 45 of them.",
+    "45개를 외우실 필요 없습니다. 아래": "There is no need to memorise 45. Get the",
+    "45개는 처음 보는 사람에게 너무 많습니다. 이 다섯 개만 익숙해지시면 됩니다.": "45 is too many to meet at once. These five are enough to start.",
+    "가 15개입니다.": "has 15.",
+    "까지 써서 30개가 되었고,\n    더 넣을 자리가 없어 나머지 15개가": "were used too, making 30,\n    and with no room left the other 15 moved to",
+    "15개. 회색은 아직 쓰지 않는 자리입니다": "15 of them. Grey means not used yet",
+    "15개뿐입니다": "only 15",
+    "단축키 45개를 다 외울 필요는 없습니다. 하나만 기억하세요.": "There is no need to memorise all 45. Remember one.",
+    "마우스 위치에 메뉴가 뜹니다. 45개 기능을 전부 여기서 고를 수 있고,\n    항목마다 단축키가 적혀 있어": "A menu opens where the mouse is. All 45 features are in it, and\n    each item prints its shortcut, so you can also",
+    "15개  ·  모두": "15  ·  all",
+    "45개 · 세 묶음으로 나눠 두었습니다": "45 of them · sorted into three groups",
+    "45개 전부 여기 있습니다.": "All 45 are in it.",
+    "됩니다.\n    15개 모두": ".\n    All 15 are in the",
+    "로 넘어간 15개는 이것들입니다.": ".",
     "기존 개인용 매크로는 자동으로 백업됩니다": "Your existing personal macro workbook is backed up automatically",
     "이미": "If a",
     "(개인용 매크로 통합 문서)가 있으면 설치하기 전에 그대로 복사해 둔 뒤 교체합니다.": "(personal macro workbook) already exists, it is copied as-is before it is replaced.",
@@ -3336,9 +3506,9 @@ B007
     "중복행 색칠": "Highlight Duplicate Rows",
     "피벗테이블 만들기": "Create PivotTable",
     "SUBTOTAL 개수": "SUBTOTAL Count",
-    "수식 아래로 채우기": "Fill Formula Down",
+    "같은 수식 그대로 아래로": "Fill Formula Down",
     "위 칸 값으로 빈 칸 채우기": "Fill Blanks From Above",
-    "자동 채우기": "Auto Fill Series",
+    "패턴 채우기": "Pattern Fill",
     "선택 영역의 가운데로": "Center Across Selection",
     "서식 복사 / 붙여넣기": "Format Brush",
     "값으로 찾기": "Find by Value",
@@ -3482,14 +3652,14 @@ B007
     "조합이": "There are",
     "두 가지": "two",
     "입니다.": ".",
-    "가 29개,": "has 29,",
+    "가 30개,": "has 30,",
     "가 10개입니다.": "has 10.",
     "키를 누르면 그 설명으로 넘어갑니다.": "Click a key to jump to its description.",
     "왜 조합이 두 개인가요": "Why two combinations",
     "의": "",
     "알파벳이 거의 다 찼습니다.": "alphabet is almost full.",
     "숫자": "The digits",
-    "까지 써서 29개가 되었고,": "were used too, making 29,",
+    "까지 써서 30개가 되었고,": "were used too, making 30,",
     "    더 넣을 자리가 없어 나머지 10개가": "    and with no room left the other 10 moved to",
     "로 넘어갔습니다.": ".",
     "와": " and",
@@ -3505,9 +3675,9 @@ B007
     "    회색은 비워 둔 자리  ·": "    grey means left empty  ·",
     "색을 눌러 그 갈래만": "click a colour to see just that group",
     "1판 — Ctrl + Shift": "Board 1 — Ctrl + Shift",
-    "알파벳 25자 + 숫자 1 2 3 4 = 29개. 회색 B는 비워 둔 자리입니다": "25 letters + the digits 1 2 3 4 = 29. The grey B was left empty",
+    "알파벳 25자 + 숫자 1 2 3 4 9 = 30개. 회색 B는 비워 둔 자리입니다": "25 letters + the digits 1 2 3 4 = 30. The grey B was left empty",
     "+ 아래 키": "+ the key below",
-    "Ctrl+Shift+1 — 수식 아래로 채우기 · Ctrl+Z 로 되돌아감": "Ctrl+Shift+1 — Fill Formula Down · Ctrl+Z undoes it",
+    "Ctrl+Shift+1 — 같은 수식 그대로 아래로 · Ctrl+Z 로 되돌아감": "Ctrl+Shift+1 — Fill Formula Down · Ctrl+Z undoes it",
     "수식채우기": "Fill formula",
     "Ctrl+Shift+2 — 인덱스 열 삽입 · Ctrl+Z 로 되돌아감": "Ctrl+Shift+2 — Insert Index Column · Ctrl+Z undoes it",
     "인덱스열": "Index column",
@@ -3566,8 +3736,8 @@ B007
     "2판 — Ctrl + Alt": "Board 2 — Ctrl + Alt",
     "10개. 회색은 아직 쓰지 않는 자리입니다": "10 of them. Grey means not used yet",
     "10개뿐입니다": "only 10",
-    "Ctrl+Alt+Q — 자동 채우기 · Ctrl+Z 로 되돌아감": "Ctrl+Alt+Q — Auto Fill Series · Ctrl+Z undoes it",
-    "자동채우기": "Auto fill",
+    "Ctrl+Alt+Q — 패턴 채우기 · Ctrl+Z 로 되돌아감": "Ctrl+Alt+Q — Pattern Fill · Ctrl+Z undoes it",
+    "패턴채우기": "Pattern fill",
     "Ctrl+Alt+W — 쓰지 않는 자리": "Ctrl+Alt+W — not used",
     "Ctrl+Alt+E — 머리글 위 행 제거 · Ctrl+Z 로 되돌아감": "Ctrl+Alt+E — Remove Rows Above Header · Ctrl+Z undoes it",
     "위 행 제거": "Rows above",
@@ -3793,7 +3963,7 @@ B007
     "단축키 없이": "No shortcut",
     "(자동)": "(automatic)",
     "닫을 때 열기암호 확인": "Asks about the open password on close",
-    "29개  ·": "29  ·",
+    "30개  ·": "30  ·",
     "10개  ·  모두": "10  ·  all",
     "도구별 설명": "Tool by tool",
     "39개 · 세 묶음으로 나눠 두었습니다": "39 of them · sorted into three groups",
@@ -4352,7 +4522,7 @@ B007
     "이동 옵션 → 빈 셀 →": "Go To Special → Blanks →",
     "=위칸": "=the cell above",
     "네 단계를 거쳐야 하는 작업입니다.": ", four steps.",
-    "자동 채우기 (패턴)": "Auto Fill Series (patterns)",
+    "패턴 채우기": "Pattern Fill",
     "월,화,수": "Mon,Tue,Wed",
     "/ 날짜 /": "/ dates /",
     "같은": "— it extends",
@@ -4793,7 +4963,7 @@ B007
     "    회색은 비워 둔 자리  ·": "    grey means left empty  ·",
     ". 그다음 다시 열면 됩니다.": ". Then open it again.",
     "을 누르시면 됩니다.": "is the one to press.",
-    "29개  ·": "29  ·",
+    "30개  ·": "30  ·",
     "10개  ·  모두": "10  ·  all",
     "● 찍은 열이 행으로 내려갑니다.   ○ 는 그대로 남습니다.": "● marks a column that moves into rows.   ○ stays where it is.",
     "빈 칸 : 포함  →  건너뛰기": "Blanks : included  →  skipped",
@@ -4808,7 +4978,7 @@ B007
     "— 표 아무 칸에나 커서를 두고 누르면 됩니다.\n        범위를 잡을 필요가 없습니다.": "— put the cursor anywhere in the table and press.\n        No range needs selecting.",
     "— 시트 위에 메모지처럼 목록이 붙습니다.\n        보면서 쓰다가 한 번 더 누르면 사라집니다.": "— the list sticks to the sheet like a note.\n        Keep it while you work; press again and it is gone.",
     "메뉴에서\n    찾아 쓰시면 됩니다. 자주 쓰게 되는 것만 자연스럽게 외워집니다.": "in the\n    menu. The ones you use often will stick on their own.",
-    "까지 써서 29개가 되었고,\n    더 넣을 자리가 없어 나머지 10개가": "were used too, making 29,\n    and with no room left the other 10 moved to",
+    "까지 써서 30개가 되었고,\n    더 넣을 자리가 없어 나머지 10개가": "were used too, making 30,\n    and with no room left the other 10 moved to",
     "이것부터 다섯 개  · \n    회색은 비워 둔 자리  ·": "The first five  · \n    grey means left empty  ·",
     "를 헷갈리지 않게 하기 위해서입니다.\n  헷갈리면": ".\n  If you do forget,",
     "개인용 매크로를 쓰신 적이 없다는 뜻이니 그냥 설치하시면 됩니다.\n    대부분 여기 해당합니다.": "you have never used a personal macro workbook, so just install.\n    That is most people.",
@@ -4981,7 +5151,7 @@ B007
     "단축키 찾기": "Search shortcuts",
     "바로가기": "Jump to",
     "Ctrl + Shift 단축키 배치도": "Ctrl + Shift keyboard map",
-    "ctrl+shift+1 수식 아래로 채우기 수식채우기": "ctrl+shift+1 fill formula down fill formula",
+    "ctrl+shift+1 같은 수식 그대로 아래로 수식채우기": "ctrl+shift+1 fill formula down fill formula",
     "ctrl+shift+2 인덱스 열 삽입 인덱스열": "ctrl+shift+2 insert index column index column",
     "ctrl+shift+3 표 끝까지 선택 끝까지선택": "ctrl+shift+3 select to end of table select to end",
     "ctrl+shift+4 위 칸 값으로 빈 칸 채우기 빈칸채우기": "ctrl+shift+4 fill blanks from above fill blanks",
@@ -5011,7 +5181,7 @@ B007
     "ctrl+shift+n 파일 경로 복사 경로복사": "ctrl+shift+n copy file path copy path",
     "ctrl+shift+m 업무도구 메뉴 메뉴": "ctrl+shift+m work tools menu menu",
     "Ctrl + Alt 단축키 배치도": "Ctrl + Alt keyboard map",
-    "ctrl+alt+q 자동 채우기 자동채우기": "ctrl+alt+q auto fill series auto fill",
+    "ctrl+alt+q 패턴 채우기 패턴채우기": "ctrl+alt+q pattern fill",
     "ctrl+alt+e 머리글 위 행 제거 위 행 제거": "ctrl+alt+e remove rows above header rows above",
     "ctrl+alt+a 빠른 채우기 빠른채우기": "ctrl+alt+a flash fill flash fill",
     "ctrl+alt+s 선택 영역의 가운데로 가운데걸침": "ctrl+alt+s center across selection center across",

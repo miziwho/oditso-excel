@@ -115,6 +115,14 @@ Private Sub UserForm_Initialize()
     Set btnClear = AddButton("btnClear", "필터 해제", 352, 362, 80)
     Set btnClose = AddButton("btnClose", "닫기", 438, 362, 80)
     btnClose.Cancel = True
+    UpdClear
+End Sub
+
+' v1.2.2: 해제 버튼은 모드에 따라 필터 해제 / 색칠 해제
+Private Sub UpdClear()
+    If btnClear Is Nothing Then Exit Sub
+    btnClear.Caption = IIf(optColor.Value, "색칠 해제", "필터 해제")
+    btnClear.ControlTipText = IIf(optColor.Value, "이 창으로 칠한 색을 칠하기 전 색으로 되돌립니다 (여러 번 칠한 것도 모두).", "이 표의 필터를 풉니다.")
 End Sub
 
 '--- Ctrl+Alt+H 에서 부른다 : 표 · 시작 열 · 미리 넣을 값 ---
@@ -168,10 +176,12 @@ End Sub
 
 Private Sub optFilter_Click()
     wtHfSetMode "F"
+    UpdClear
 End Sub
 
 Private Sub optColor_Click()
     wtHfSetMode "C"
+    UpdClear
 End Sub
 
 Private Sub lstHdr_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
@@ -215,7 +225,7 @@ Private Sub btnFind_Click()
         lblResult.ForeColor = RGB(192, 0, 0)
     Else
         lblResult.Caption = "찾은 값 " & nFound & "개 (" & Format$(hitRows, "#,##0") & "행)   ·   못 찾은 값 " & nMiss & "개" & _
-                            IIf(optColor.Value, "   ·   Ctrl+Z 로 색칠 되돌리기", "")
+                            IIf(optColor.Value, "   ·   되돌리기는 [색칠 해제]", "")
         lblResult.ForeColor = IIf(nMiss = 0, RGB(0, 128, 64), RGB(0, 51, 153))
     End If
     If nMiss > 0 Then
@@ -233,6 +243,16 @@ End Sub
 
 Private Sub btnClear_Click()
     If mTbl Is Nothing Then Exit Sub
+    If optColor.Value Then
+        If wtHfCanUndo() Then
+            wtHfUndo
+            lblResult.Caption = "색칠을 칠하기 전 색으로 되돌렸습니다."
+        Else
+            lblResult.Caption = "되돌릴 색칠이 없습니다."
+        End If
+        lblResult.ForeColor = RGB(90, 90, 90)
+        Exit Sub
+    End If
     wtHfClearFilter mTbl
     lblResult.Caption = "필터를 해제했습니다."
     lblResult.ForeColor = RGB(90, 90, 90)
