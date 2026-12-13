@@ -2,7 +2,7 @@ Attribute VB_Name = "mod업무도구"
 Option Explicit
 
 '============================================================
-'  Excel 업무도구  v1.2.2   (2026-12-13)
+'  Excel 업무도구  v1.2.3   (2026-12-13)
 '  PERSONAL.XLSB 전용 단일 모듈
 '
 '  설치 : VBE에서 [파일 가져오기]로 이 파일 하나만 넣고,
@@ -60,7 +60,7 @@ Option Explicit
 '============================================================
 
 Private Const 서식복사_유지초 As Long = 40
-Public Const 도구버전 As String = "1.2.2"
+Public Const 도구버전 As String = "1.2.3"
 Public Const 도구버전일자 As String = "2026-12-08"
 Public Const 빌드시각 As String = "2026-12-08 08:30"
 Public Const 제작자 As String = "SH"
@@ -9934,6 +9934,8 @@ Public Sub 조건블록만들기()
     Dim pick As Range
     Dim title As String
     Dim box As Shape
+    Dim clrRg As Range
+    Dim 지우고만들기 As Boolean
 
     title = "조건 열 세팅"
     If ActiveWorkbook Is Nothing Then Exit Sub
@@ -10021,11 +10023,25 @@ Public Sub 조건블록만들기()
     Set target = ws.Range(ws.Cells(pasteRow - 1, data.Column), _
                           ws.Cells(pasteRow + WT_CRIT_ROWS, data.Column + data.Columns.Count - 1))
 
+    ' v1.2.3: 아래에 예전 조건 같은 값이 있으면 한 번에 지우고 새로 시작할 수 있게 (파란 테두리로 보여 주고 묻는다)
     If Not wtIsEmptyRange(target, oldCrit) Then
-        If MsgBox("목록 아래 자리(" & target.Address(False, False) & ")에 이미 값이 있습니다." & vbCrLf & _
-                  "덮어쓰지 않도록 여기서는 만들지 않습니다." & vbCrLf & vbCrLf & _
-                  "조건 머리글을 넣을 빈 칸(왼쪽 위 한 칸)을 직접 고를까요?", _
-                  vbYesNo + vbExclamation, title) = vbNo Then Exit Sub
+        Set clrRg = wtBelowBlock(ws, data, target)
+        If Not clrRg Is Nothing Then Set box = wtShowBox(clrRg)
+        ans = MsgBox("목록 아래 자리에 이미 값이 있습니다." & vbCrLf & _
+                  IIf(clrRg Is Nothing, "", "  파란 테두리 : " & clrRg.Address(False, False) & "   (" & _
+                  Format$(clrRg.Rows.Count, "#,##0") & "행)" & vbCrLf) & vbCrLf & _
+                  "[예] 이 값을 지우고 여기에 새로 만들기  (Ctrl+Z 로 되돌림)" & vbCrLf & _
+                  "[아니오] 지우지 않고 다른 빈 칸 고르기" & vbCrLf & _
+                  "[취소] 그만두기", vbYesNoCancel + vbExclamation, title)
+        wtHideBox box
+        If ans = vbCancel Then Exit Sub
+        If ans = vbYes And Not clrRg Is Nothing Then 지우고만들기 = True
+    End If
+
+    If 지우고만들기 Then
+        Set target = ws.Range(ws.Cells(pasteRow, data.Column), _
+                              ws.Cells(pasteRow, data.Column + data.Columns.Count - 1))
+    ElseIf Not wtIsEmptyRange(target, oldCrit) Then
         Set pick = wtAskRange("조건 머리글이 들어갈 왼쪽 위 칸을 클릭하세요." & vbCrLf & _
                               "(목록 오른쪽이나 아래쪽의 빈 곳)", title, ws.Cells(pasteRow, data.Column))
         If pick Is Nothing Then Exit Sub
@@ -10055,6 +10071,7 @@ Public Sub 조건블록만들기()
     '--- 4. 되돌리기용 보관 (조건 자리 + 예전 조건 블록만) ---
     Set undoRg = target.Resize(WT_CRIT_ROWS + 1)
     If Not oldCrit Is Nothing Then Set undoRg = Union(undoRg, oldCrit)
+    If 지우고만들기 Then Set undoRg = wtBoundRect(Union(undoRg, clrRg))
     If undoRg.Areas.Count > 1 Then
         Set undoRg = ws.Range(ws.Cells(Application.Min(undoRg.Areas(1).Row, undoRg.Areas(2).Row), _
                                        Application.Min(undoRg.Areas(1).Column, undoRg.Areas(2).Column)), _
@@ -10066,6 +10083,7 @@ Public Sub 조건블록만들기()
     End If
     조건열보관 undoRg
 
+    If 지우고만들기 Then clrRg.ClearContents
     If Not oldCrit Is Nothing Then oldCrit.Clear
 
     data.Rows(1).Copy
@@ -10097,6 +10115,43 @@ Fail:
     MsgBox "조건 열을 세팅하지 못했습니다." & vbCrLf & _
            "오류 " & errNo & ": " & errDesc, vbExclamation, title
 End Sub
+
+'------------------------------------------------------------
+' v1.2.3 : below-list block for Ctrl+Shift+R (rows under the list only)
+'------------------------------------------------------------
+Private Function wtBelowBlock(ByVal ws As Worksheet, ByVal data As Range, ByVal target As Range) As Range
+    Dim c As Range, rg As Range, lim As Range
+    On Error GoTo Fail
+    For Each c In target.Cells
+        If Len(CStr(c.Formula)) > 0 Then
+            If rg Is Nothing Then Set rg = c.CurrentRegion Else Set rg = Union(rg, c.CurrentRegion)
+        End If
+    Next c
+    If rg Is Nothing Then Exit Function
+    Set lim = ws.Range(ws.Rows(data.Row + data.Rows.Count), ws.Rows(ws.Rows.Count))
+    Set rg = Intersect(rg, lim)
+    If rg Is Nothing Then Exit Function
+    Set rg = wtBoundRect(rg)
+    If Not Intersect(rg, data) Is Nothing Then Exit Function
+    Set wtBelowBlock = rg
+    Exit Function
+Fail:
+    Set wtBelowBlock = Nothing
+End Function
+
+Private Function wtBoundRect(ByVal rg As Range) As Range
+    Dim a As Range
+    Dim r1 As Long, c1 As Long, r2 As Long, c2 As Long
+    r1 = rg.Areas(1).Row: c1 = rg.Areas(1).Column
+    r2 = r1 + rg.Areas(1).Rows.Count - 1: c2 = c1 + rg.Areas(1).Columns.Count - 1
+    For Each a In rg.Areas
+        If a.Row < r1 Then r1 = a.Row
+        If a.Column < c1 Then c1 = a.Column
+        If a.Row + a.Rows.Count - 1 > r2 Then r2 = a.Row + a.Rows.Count - 1
+        If a.Column + a.Columns.Count - 1 > c2 Then c2 = a.Column + a.Columns.Count - 1
+    Next a
+    Set wtBoundRect = rg.Worksheet.Range(rg.Worksheet.Cells(r1, c1), rg.Worksheet.Cells(r2, c2))
+End Function
 
 '------------------------------------------------------------
 '  고급필터 실행 (Ctrl+Shift+F) - v1.2

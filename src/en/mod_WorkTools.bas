@@ -2,7 +2,7 @@ Attribute VB_Name = "mod_WorkTools"
 Option Explicit
 
 '============================================================
-'  Excel Work Tools  v1.2.2   (2026-12-13)
+'  Excel Work Tools  v1.2.3   (2026-12-13)
 '  A single module, for PERSONAL.XLSB only
 '
 '  Install : in the VBE, use [Import File] to add this one file,
@@ -60,7 +60,7 @@ Option Explicit
 '============================================================
 
 Private Const FORMAT_BRUSH_SECONDS As Long = 40
-Public Const TOOL_VERSION As String = "1.2.2"
+Public Const TOOL_VERSION As String = "1.2.3"
 Public Const TOOL_VERSION_DATE As String = "2026-12-08"
 Public Const BUILD_TIME As String = "2026-12-08 08:30"
 Public Const AUTHOR As String = "SH"
@@ -9985,6 +9985,8 @@ End Function
 '   - remembers the ranges on the sheet (Ctrl+Shift+F uses them)
 '------------------------------------------------------------
 Public Sub BuildCriteriaBlock()
+    Dim clrRg As Range
+    Dim clearFirst As Boolean
     Dim errNo As Long, errDesc As String
     Dim ws As Worksheet
     Dim data As Range, oldCrit As Range, target As Range, undoRg As Range
@@ -10082,11 +10084,25 @@ Public Sub BuildCriteriaBlock()
     Set target = ws.Range(ws.Cells(pasteRow - 1, data.Column), _
                           ws.Cells(pasteRow + WT_CRIT_ROWS, data.Column + data.Columns.Count - 1))
 
+    ' v1.2.3: if old criteria (or other values) sit below, they can be cleared in one go (shown with a blue border first)
     If Not wtIsEmptyRange(target, oldCrit) Then
-        If MsgBox("The space below the list (" & target.Address(False, False) & ") already has values in it." & vbCrLf & _
-                  "To avoid writing over them, it will not be made there." & vbCrLf & vbCrLf & _
-                  "Pick an empty cell (top-left) for the criteria header yourself?", _
-                  vbYesNo + vbExclamation, title) = vbNo Then Exit Sub
+        Set clrRg = wtBelowBlock(ws, data, target)
+        If Not clrRg Is Nothing Then Set box = wtShowBox(clrRg)
+        ans = MsgBox("The space below the list already has values in it." & vbCrLf & _
+                  IIf(clrRg Is Nothing, "", "  Blue border : " & clrRg.Address(False, False) & "   (" & _
+                  Format$(clrRg.Rows.Count, "#,##0") & " rows)" & vbCrLf) & vbCrLf & _
+                  "[Yes] Clear these values and start fresh here  (Ctrl+Z to undo)" & vbCrLf & _
+                  "[No] Keep them and pick another empty cell" & vbCrLf & _
+                  "[Cancel] Stop", vbYesNoCancel + vbExclamation, title)
+        wtHideBox box
+        If ans = vbCancel Then Exit Sub
+        If ans = vbYes And Not clrRg Is Nothing Then clearFirst = True
+    End If
+
+    If clearFirst Then
+        Set target = ws.Range(ws.Cells(pasteRow, data.Column), _
+                              ws.Cells(pasteRow, data.Column + data.Columns.Count - 1))
+    ElseIf Not wtIsEmptyRange(target, oldCrit) Then
         Set pick = wtAskRange("Click the top-left cell for the criteria header." & vbCrLf & _
                               "(an empty spot to the right of or below the list)", title, ws.Cells(pasteRow, data.Column))
         If pick Is Nothing Then Exit Sub
@@ -10116,6 +10132,7 @@ Public Sub BuildCriteriaBlock()
     '--- 4. keep for undo (the new spot + the old block only) ---
     Set undoRg = target.Resize(WT_CRIT_ROWS + 1)
     If Not oldCrit Is Nothing Then Set undoRg = Union(undoRg, oldCrit)
+    If clearFirst Then Set undoRg = wtBoundRect(Union(undoRg, clrRg))
     If undoRg.Areas.Count > 1 Then
         Set undoRg = ws.Range(ws.Cells(Application.Min(undoRg.Areas(1).Row, undoRg.Areas(2).Row), _
                                        Application.Min(undoRg.Areas(1).Column, undoRg.Areas(2).Column)), _
@@ -10127,6 +10144,7 @@ Public Sub BuildCriteriaBlock()
     End If
     SaveCriteriaBlock undoRg
 
+    If clearFirst Then clrRg.ClearContents
     If Not oldCrit Is Nothing Then oldCrit.Clear
 
     data.Rows(1).Copy
@@ -10158,6 +10176,43 @@ Fail:
     MsgBox "Could not set up the criteria columns." & vbCrLf & _
            "Error " & errNo & ": " & errDesc, vbExclamation, title
 End Sub
+
+'------------------------------------------------------------
+' v1.2.3 : below-list block for Ctrl+Shift+R (rows under the list only)
+'------------------------------------------------------------
+Private Function wtBelowBlock(ByVal ws As Worksheet, ByVal data As Range, ByVal target As Range) As Range
+    Dim c As Range, rg As Range, lim As Range
+    On Error GoTo Fail
+    For Each c In target.Cells
+        If Len(CStr(c.Formula)) > 0 Then
+            If rg Is Nothing Then Set rg = c.CurrentRegion Else Set rg = Union(rg, c.CurrentRegion)
+        End If
+    Next c
+    If rg Is Nothing Then Exit Function
+    Set lim = ws.Range(ws.Rows(data.Row + data.Rows.Count), ws.Rows(ws.Rows.Count))
+    Set rg = Intersect(rg, lim)
+    If rg Is Nothing Then Exit Function
+    Set rg = wtBoundRect(rg)
+    If Not Intersect(rg, data) Is Nothing Then Exit Function
+    Set wtBelowBlock = rg
+    Exit Function
+Fail:
+    Set wtBelowBlock = Nothing
+End Function
+
+Private Function wtBoundRect(ByVal rg As Range) As Range
+    Dim a As Range
+    Dim r1 As Long, c1 As Long, r2 As Long, c2 As Long
+    r1 = rg.Areas(1).Row: c1 = rg.Areas(1).Column
+    r2 = r1 + rg.Areas(1).Rows.Count - 1: c2 = c1 + rg.Areas(1).Columns.Count - 1
+    For Each a In rg.Areas
+        If a.Row < r1 Then r1 = a.Row
+        If a.Column < c1 Then c1 = a.Column
+        If a.Row + a.Rows.Count - 1 > r2 Then r2 = a.Row + a.Rows.Count - 1
+        If a.Column + a.Columns.Count - 1 > c2 Then c2 = a.Column + a.Columns.Count - 1
+    Next a
+    Set wtBoundRect = rg.Worksheet.Range(rg.Worksheet.Cells(r1, c1), rg.Worksheet.Cells(r2, c2))
+End Function
 
 '------------------------------------------------------------
 '  Run Advanced Filter (Ctrl+Shift+F) - v1.2
