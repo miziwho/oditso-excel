@@ -34,13 +34,14 @@ Option Explicit
 '    Ctrl+Shift+P  암호 설정
 '    Ctrl+Shift+O  새 창 열기
 '    Ctrl+Shift+K  단축키 목록 붙이기 / 지우기
-'    Ctrl+Shift+L  다중 VLOOKUP (여러 건을 옆으로 펼치기)
+'    Ctrl+Shift+L  여러 행을 한 줄로 (VLOOKUP용)
 '    Ctrl+Alt+F    값으로 찾기 (계산 결과 기준)
 '    Ctrl+Shift+1  같은 수식 그대로 아래로
 '    Ctrl+Shift+2  인덱스 열 삽입
 '    Ctrl+Shift+3  표 끝까지 선택 (빈 칸 무시)
 '    Ctrl+Shift+4  위 칸 값으로 빈 칸 채우기
-'    Ctrl+Shift+M  업무도구 메뉴
+'    Ctrl+Shift+M  업무도구 메뉴 (찾기 칸 + 분류별 목록, v1.2.4)
+'    Ctrl+Shift+B  시트별 머리글 한눈에 (v1.2.4)
 '
 '    Ctrl+Alt+Z    가운데 정렬 / 기본 (토글)
 '    Ctrl+Alt+S    선택 영역의 가운데로 (병합 없이)
@@ -60,9 +61,9 @@ Option Explicit
 '============================================================
 
 Private Const 서식복사_유지초 As Long = 40
-Public Const 도구버전 As String = "1.2.3"
-Public Const 도구버전일자 As String = "2026-12-08"
-Public Const 빌드시각 As String = "2026-12-08 08:30"
+Public Const 도구버전 As String = "1.2.4"
+Public Const 도구버전일자 As String = "2026-12-25"
+Public Const 빌드시각 As String = "2026-12-25 17:00"
 Public Const 제작자 As String = "SH"
 Public Const 배포처 As String = "oditso.com"
 
@@ -133,6 +134,8 @@ Private mBdrOn As Boolean
 ' 셀 배경 지우기 되돌리기용 보관
 Private mBgWb As String, mBgWs As String, mBgAddr As String
 Private mBgColor As Variant, mBgIndex As Variant, mBgOn As Boolean
+Private mBgRng As Range
+Private Const 사용기록앱 As String = "업무도구"
 
 ' 합친 버튼이 호출할 때 각자의 완료 메시지를 막는다
 Private mQuiet As Boolean
@@ -143,7 +146,7 @@ Private mColPick() As Boolean
 Private mColWs As String
 Private mColAddr As String
 
-' 다중 VLOOKUP - 고른 열 상태
+' 여러 행을 한 줄로 (VLOOKUP용) - 고른 열 상태
 Private mLkKey() As Boolean
 Private mLkVal() As Boolean
 Private mLkWs As String
@@ -317,6 +320,7 @@ Public Sub 단축키등록()
     Application.OnKey "^+3", p & "끝까지선택"
     Application.OnKey "^+4", p & "위칸채우기"
     Application.OnKey "^+m", p & "매크로런처"
+    Application.OnKey "^+b", p & "시트머리글모음"
 
     Application.OnKey "^%z", p & "가운데정렬"
     Application.OnKey "^%s", p & "가운데걸치기"
@@ -373,6 +377,7 @@ Public Sub 단축키해제()
     Application.OnKey "^+3"
     Application.OnKey "^+4"
     Application.OnKey "^+m"
+    Application.OnKey "^+b"
     Application.OnKey "^%z"
     Application.OnKey "^%s"
     Application.OnKey "^%a"
@@ -586,6 +591,7 @@ Public Sub 암호설정()
     Dim Pwd As String
     Dim ErrMsg As String
 
+    사용기록 "암호설정"
     If ActiveWorkbook Is Nothing Then
         MsgBox "암호를 걸 파일을 먼저 선택한 뒤 실행하세요.", vbExclamation, "열기 암호 설정"
         Exit Sub
@@ -822,6 +828,7 @@ End Sub
 Public Sub 새창으로복사()
     Dim sh As Object
 
+    사용기록 "새창으로복사"
     On Error GoTo Fail
 
     If ActiveWorkbook Is Nothing Then
@@ -844,6 +851,8 @@ End Sub
 ' 2. 쉼표형식 (Ctrl+Shift+X)
 '------------------------------------------------------------
 Public Sub 쉼표형식()
+    사용기록 "쉼표형식"
+
     On Error GoTo Fail
 
     If TypeName(Selection) <> "Range" Then
@@ -894,6 +903,7 @@ Public Sub 클래식피벗()
     Dim i As Long
     Dim oldScreen As Boolean
 
+    사용기록 "클래식피벗"
     oldScreen = Application.ScreenUpdating
 
     On Error Resume Next
@@ -965,6 +975,7 @@ Public Sub 시트일괄정리()
     Dim oldScreen As Boolean, oldEvents As Boolean
     Dim n As Long
 
+    사용기록 "시트일괄정리"
     If ActiveWorkbook Is Nothing Then Exit Sub
     Set Wb = ActiveWorkbook
 
@@ -1021,6 +1032,7 @@ Public Sub 행열자동맞춤()
     Dim 이전너비() As Variant
     Dim 이전높이() As Variant
 
+    사용기록 "행열자동맞춤"
     If TypeName(Selection) <> "Range" Then
         MsgBox "셀을 선택한 뒤 실행해주세요.", vbExclamation, "행열 자동맞춤"
         Exit Sub
@@ -1093,6 +1105,7 @@ Public Sub 시트빼서텍스트저장()
     Dim errNo As Long, errDesc As String
     Dim 저장오류 As Long, 저장설명 As String
 
+    사용기록 "시트빼서텍스트저장"
     If ActiveWorkbook Is Nothing Then
         MsgBox "저장할 시트가 없습니다.", vbExclamation, "시트 빼서 텍스트 저장"
         Exit Sub
@@ -1226,6 +1239,7 @@ Public Sub 중복행색칠()
     Dim 색번호 As Long
     Dim i As Long
 
+    사용기록 "중복행색칠"
     If TypeName(Selection) <> "Range" Then
         MsgBox "셀을 선택한 뒤 실행해주세요.", vbExclamation, "중복행 색칠"
         Exit Sub
@@ -1451,6 +1465,7 @@ Public Sub 중복색지우기()
     Dim oldScreen As Boolean
     Dim errNo As Long, errDesc As String
 
+    사용기록 "중복색지우기"
     If TypeName(Selection) <> "Range" Then
         MsgBox "배경색을 지울 범위를 선택한 뒤 실행해주세요.", vbExclamation, "셀 배경 지우기"
         Exit Sub
@@ -1507,6 +1522,7 @@ End Sub
 Public Sub 파일경로복사()
     Dim s As String
 
+    사용기록 "파일경로복사"
     If ActiveWorkbook Is Nothing Then Exit Sub
 
     If ActiveWorkbook.Path = "" Then
@@ -1544,7 +1560,172 @@ End Function
 '     UserForm 없이 CommandBar 팝업 - 참조 추가 불필요
 '============================================================
 
+'------------------------------------------------------------
+' 업무도구 메뉴 (Ctrl+Shift+M, v1.2.4)
+'   찾기 칸 + 분류별 목록 8칸 (위 4칸 / 아래 4칸)
+'   맨 왼쪽 위는 이 메뉴에서 자주 실행한 기능 5개 (단축키가 막힌 기능이 위로 올라옴)
+'   메뉴 창이 안 뜨면 예전 팝업 메뉴를 대신 띄운다
+'------------------------------------------------------------
 Public Sub 매크로런처()
+    Dim items As Collection, fav As Collection
+    Dim f As Object
+    Dim m As String
+
+    On Error GoTo Fallback
+    Set items = 메뉴목록()
+    Set fav = 자주쓴기능(items, 5)
+    Set f = VBA.UserForms.Add("frmWtMenu")
+    f.SetItems items, fav
+    f.Show vbModal
+    m = f.Chosen
+    Unload f
+    Set f = Nothing
+    On Error GoTo 0
+    If Len(m) > 0 Then 메뉴기록 m: Application.Run 접두어() & m
+    Exit Sub
+
+Fallback:
+    On Error Resume Next
+    If Not f Is Nothing Then Unload f
+    Err.Clear
+    On Error GoTo 0
+    매크로런처_팝업
+End Sub
+
+Private Function 메뉴목록() As Collection
+    Dim c As New Collection
+    목록추가 c, 1, "머리글로 찾기", "머리글로찾기", "Ctrl+Alt+H", "머리글을 고르고 찾을 값 여러 개를 한 번에 필터하거나 색칠합니다."
+    목록추가 c, 1, "값으로 찾기", "값으로찾기", "Ctrl+Alt+F", "수식 결과(보이는 값) 기준으로 찾아 찾은 칸을 모두 선택합니다."
+    목록추가 c, 1, "중복행 색칠", "중복행색칠", "Ctrl+Shift+D", "고른 범위 전체가 같은 행끼리 같은 색으로 칠합니다. 붙어 있으면 D, 떨어져 있으면 V."
+    목록추가 c, 1, "기준 열 중복 / 그룹번호", "기준열중복", "Ctrl+Shift+V", "고른 열만 기준으로 같은 행을 색칠·그룹번호·추출합니다. 붙어 있으면 D, 떨어져 있으면 V."
+    목록추가 c, 1, "두 열 비교", "두열대조", "Ctrl+Alt+D", "방식 2가지: 목록끼리 대조(서로 있는지 1/0·개수) / 같은 행끼리 비교(값이 다른 행을 분홍색으로)."
+    목록추가 c, 1, "여러 행을 한 줄로 (VLOOKUP용)", "다중조회", "Ctrl+Shift+L", "같은 기준의 여러 행을 옆으로 모아 VLOOKUP 한 번에 다 가져오게 합니다."
+    목록추가 c, 2, "필터 켜기 / 끄기", "자동필터", "Ctrl+Shift+A", "필터를 켜거나 끕니다. 고급필터가 걸려 있으면 해제합니다."
+    목록추가 c, 2, "선택한 셀 값으로 필터", "선택값으로필터", "Ctrl+Shift+Z", "고른 칸의 값으로 거릅니다. 다시 누르면 그 열만 해제합니다."
+    목록추가 c, 2, "선택한 값 빼고 필터", "선택값빼고필터", "Ctrl+Alt+Shift+Z", "고른 값이 있는 행을 숨깁니다. 지우지 않습니다."
+    목록추가 c, 2, "고급필터 조건 열 세팅", "조건블록만들기", "Ctrl+Shift+R", "목록 아래에 고급필터 조건 칸을 만듭니다."
+    목록추가 c, 2, "고급필터 실행", "고급필터", "Ctrl+Shift+F", "조건 칸으로 고급필터를 겁니다. 다시 누르면 해제합니다."
+    목록추가 c, 2, "고급필터 범위 확인", "고급필터범위확인", "", "고급필터가 쓰는 목록과 조건 범위를 보여 줍니다."
+    목록추가 c, 2, "색칠된 행만 필터", "색칠된행필터", "Ctrl+Alt+P", "중복 색칠한 행을 색 개수와 상관없이 한 번에 거릅니다."
+    목록추가 c, 2, "색칠된 칸 전부 필터", "색칠된칸전부필터", "Ctrl+Alt+Shift+P", "손으로 칠한 색까지 색칠된 칸을 전부 거릅니다."
+    목록추가 c, 2, "숨김 모두 풀기", "숨김모두풀기", "Ctrl+Shift+9", "숨긴 행·열을 모두 풉니다. 범위를 고르면 그 안만."
+    목록추가 c, 3, "같은 수식 그대로 아래로", "수식채우기", "Ctrl+Shift+1", "수식 칸에서 표 끝까지 같은 수식을 채웁니다."
+    목록추가 c, 3, "인덱스 열 삽입", "인덱스열", "Ctrl+Shift+2", "No 열(=ROW()-머리글행)을 넣습니다."
+    목록추가 c, 3, "위 칸 값으로 빈 칸 채우기", "위칸채우기", "Ctrl+Shift+4", "병합을 푼 표처럼 빈 칸을 위 칸 값으로 채웁니다."
+    목록추가 c, 3, "빠른 채우기", "빠른채우기", "Ctrl+Alt+A", "예시 몇 칸으로 표 끝까지 채웁니다 (Ctrl+E 업그레이드)."
+    목록추가 c, 3, "패턴 채우기", "자동채우기", "Ctrl+Alt+Q", "1,2 → 3,4,5 / 월,화 → 수처럼 패턴을 이어 채웁니다."
+    목록추가 c, 3, "텍스트 나누기 - 텍스트로", "텍스트로변환", "Ctrl+Shift+I", "고른 열을 텍스트 형식으로 바꿉니다."
+    목록추가 c, 3, "텍스트 나누기 - 일반으로", "일반으로변환", "Ctrl+Shift+Y", "텍스트로 된 숫자를 진짜 숫자로 바꿉니다."
+    목록추가 c, 3, "머리글 위 행 제거", "머리글위제거", "Ctrl+Alt+E", "머리글 위의 제목 줄 등을 지웁니다."
+    목록추가 c, 3, "목록 만들기", "목록만들기", "Ctrl+Alt+L", "선택한 값을 'a', 'b', 'c' 한 줄로 만들어 복사합니다."
+    목록추가 c, 4, "피벗테이블 만들기", "피벗만들기", "Ctrl+Shift+J", "범위를 알아서 잡아 새 시트에 피벗을 만듭니다."
+    목록추가 c, 4, "클래식 피벗 정리", "클래식피벗", "Ctrl+Shift+T", "표 형태로 펴고 부분합을 없앱니다 (되돌리기 불가)."
+    목록추가 c, 4, "SUBTOTAL 합계", "소계넣기", "Ctrl+Shift+G", "머리글 위 칸에 보이는 행만 더하는 합계를 넣습니다."
+    목록추가 c, 4, "SUBTOTAL 개수", "개수넣기", "Ctrl+Alt+G", "머리글 위 칸에 채워진 칸 수를 넣습니다. 필터를 따라갑니다."
+    목록추가 c, 4, "열 머리글을 행 데이터로", "열행전환", "Ctrl+Alt+B", "1월·2월·3월처럼 옆으로 퍼진 열을 한 열로 세웁니다."
+    목록추가 c, 5, "쉼표 형식", "쉼표형식", "Ctrl+Shift+X", "천 단위 쉼표를 넣습니다. 모양은 설정에서 바꿉니다."
+    목록추가 c, 5, "표 테두리", "표테두리", "Ctrl+Shift+U", "머리글 굵게 + 세로 구분선으로 표를 정리합니다."
+    목록추가 c, 5, "셀 배경 지우기", "중복색지우기", "Ctrl+Shift+C", "고른 범위의 채우기 색을 지웁니다."
+    목록추가 c, 5, "행/열 자동맞춤", "행열자동맞춤", "Ctrl+Shift+W", "행 높이와 열 너비를 내용에 맞춥니다."
+    목록추가 c, 5, "서식 복사 / 붙여넣기", "서식복사", "Ctrl+Alt+X", "한 키로 서식 복사와 붙여넣기를 번갈아 합니다."
+    목록추가 c, 5, "가운데 정렬 ↔ 기본", "가운데정렬", "Ctrl+Alt+Z", "가운데 정렬과 기본 정렬을 번갈아 바꿉니다."
+    목록추가 c, 5, "선택 영역의 가운데로", "가운데걸치기", "Ctrl+Alt+S", "병합하지 않고 여러 칸에 걸쳐 가운데로 보이게 합니다."
+    목록추가 c, 6, "표 끝까지 선택", "끝까지선택", "Ctrl+Shift+3", "빈 칸을 무시하고 표 끝까지 선택합니다."
+    목록추가 c, 6, "첫 행 고정 / 해제", "첫행고정", "Ctrl+Shift+S", "머리글 행을 찾아 틀 고정합니다."
+    목록추가 c, 6, "시트 일괄정리", "시트일괄정리", "Ctrl+Shift+H", "모든 시트를 A1, 확대 100%로 맞춥니다."
+    목록추가 c, 6, "시트별 머리글 한눈에 (새)", "시트머리글모음", "Ctrl+Shift+B", "머리글을 새 시트에 뽑습니다. 나란히 보기(시트끼리 비교) / 자세히 보기(열·첫 값·형식). 기존 시트는 그대로."
+    목록추가 c, 6, "시트 빼서 텍스트 저장", "시트빼서텍스트저장", "Ctrl+Shift+E", "시트를 텍스트 파일로 저장합니다 (txt → dat 변환용)."
+    목록추가 c, 6, "새 창 열기", "새창열기", "Ctrl+Shift+O", "같은 파일을 창 두 개로 엽니다."
+    목록추가 c, 6, "새 창으로 복사", "새창으로복사", "Ctrl+Shift+Q", "지금 시트를 새 통합문서로 복사합니다."
+    목록추가 c, 6, "파일 경로 복사", "파일경로복사", "Ctrl+Shift+N", "파일 전체 경로를 클립보드로 복사합니다."
+    목록추가 c, 6, "암호 설정", "암호설정", "Ctrl+Shift+P", "열기 암호를 겁니다 (기본값 1234)."
+    목록추가 c, 7, "단축키 목록 붙이기 / 지우기", "치트시트", "Ctrl+Shift+K", "시트에 단축키 목록을 붙이거나 지웁니다."
+    목록추가 c, 7, 자동확인캡션(), "자동확인전환", "", "저장된 파일을 닫을 때 열기 암호가 없으면 묻는 기능을 켜고 끕니다."
+    목록추가 c, 7, "기본 암호 변경 (현재 : " & 기본암호읽기() & ")", "기본암호변경", "", "암호 설정(Ctrl+Shift+P)에 쓰는 기본 암호를 바꿉니다."
+    목록추가 c, 7, "쉼표 형식 모양 :  " & 쉼표형식한줄(), "쉼표형식메뉴", "", "쉼표 형식(Ctrl+Shift+X)의 음수·0 모양을 고릅니다."
+    목록추가 c, 7, "자주 쓴 기능 기록 지우기", "사용기록지우기", "", "이 PC에 쌓인 사용 횟수(누적·메뉴)를 지웁니다. 다른 설정은 그대로."
+    목록추가 c, 7, "설정 초기화", "설정초기화", "", "업무도구 설정을 처음 상태로 되돌립니다 (배포 전 실행)."
+    목록추가 c, 7, "업무도구 다시 시작", "업무도구_다시시작", "", "단축키를 다시 등록합니다. 키가 안 먹을 때 쓰세요."
+    목록추가 c, 7, "진단 / 버전 정보", "업무도구_진단", "", "버전과 설치 상태를 보여 줍니다."
+    Set 메뉴목록 = c
+End Function
+
+Private Sub 목록추가(ByVal c As Collection, ByVal 분류 As Long, ByVal 이름 As String, _
+                     ByVal 매크로 As String, ByVal 키 As String, ByVal 설명 As String)
+    c.Add Array(분류, 이름, 매크로, 키, 설명, 사용횟수(매크로), 메뉴횟수(매크로))
+End Sub
+
+'--- 이 PC에서 많이 쓴 순서로 n개 (도움말·설정은 빼고) ---
+Private Function 자주쓴기능(ByVal items As Collection, ByVal n As Long) As Collection
+    Dim res As New Collection
+    Dim cnt() As Long
+    Dim i As Long, k As Long, best As Long
+    Dim it As Variant
+
+    On Error Resume Next
+    ReDim cnt(1 To items.Count)
+    For i = 1 To items.Count
+        it = items(i)
+        If CLng(it(0)) <= 6 Then cnt(i) = CLng(it(6))
+    Next i
+    For k = 1 To n
+        best = 0
+        For i = 1 To items.Count
+            If cnt(i) > 0 Then
+                If best = 0 Then
+                    best = i
+                ElseIf cnt(i) > cnt(best) Then
+                    best = i
+                End If
+            End If
+        Next i
+        If best = 0 Then Exit For
+        res.Add best
+        cnt(best) = 0
+    Next k
+    Err.Clear
+    Set 자주쓴기능 = res
+End Function
+
+Private Function 메뉴횟수(ByVal 매크로 As String) As Long
+    On Error Resume Next
+    메뉴횟수 = CLng(GetSetting(사용기록앱, "메뉴횟수", 매크로, "0"))
+    Err.Clear
+End Function
+
+'--- 메뉴(Ctrl+Shift+M)에서 실행할 때만 +1 : '메뉴에서 자주 쓴 기능' 칸의 기준 ---
+Private Sub 메뉴기록(ByVal 매크로 As String)
+    On Error Resume Next
+    SaveSetting 사용기록앱, "메뉴횟수", 매크로, CStr(메뉴횟수(매크로) + 1)
+    Err.Clear
+End Sub
+
+Private Function 사용횟수(ByVal 매크로 As String) As Long
+    On Error Resume Next
+    사용횟수 = CLng(GetSetting(사용기록앱, "사용횟수", 매크로, "0"))
+    Err.Clear
+End Function
+
+'--- 기능을 쓸 때마다 이 PC 레지스트리에 횟수 +1 (막혀 있으면 조용히 넘어감) ---
+Public Sub 사용기록지우기()
+    If MsgBox("자주 쓴 기능 기록(이 PC의 사용 횟수)을 지울까요?" & vbCrLf & vbCrLf & _
+              "다른 설정과 파일은 그대로입니다.", vbOKCancel + vbQuestion, "자주 쓴 기능 기록 지우기") = vbCancel Then Exit Sub
+    On Error Resume Next
+    DeleteSetting 사용기록앱, "사용횟수": DeleteSetting 사용기록앱, "메뉴횟수"
+    Err.Clear
+    On Error GoTo 0
+    Application.StatusBar = "자주 쓴 기능 기록을 지웠습니다."
+    상태표시줄예약
+End Sub
+
+Private Sub 사용기록(ByVal 매크로 As String)
+    On Error Resume Next
+    SaveSetting 사용기록앱, "사용횟수", 매크로, CStr(사용횟수(매크로) + 1)
+    Err.Clear
+End Sub
+
+'--- 예전 팝업 메뉴 (새 메뉴 창이 안 뜰 때 대신 뜸) ---
+Public Sub 매크로런처_팝업()
     Dim cb As CommandBar
 
     On Error Resume Next
@@ -1583,7 +1764,7 @@ Public Sub 매크로런처()
     메뉴항목 cb, "중복행 색칠", "중복행색칠", "Ctrl+Shift+D"
     메뉴항목 cb, "기준 열 중복 (색칠 · 그룹번호 · 추출)", "기준열중복", "Ctrl+Shift+V"
     메뉴항목 cb, "두 열 비교 (목록끼리 대조 · 같은 행끼리)", "두열대조", "Ctrl+Alt+D"
-    메뉴항목 cb, "다중 VLOOKUP (그룹화하여 펼치기)", "다중조회", "Ctrl+Shift+L"
+    메뉴항목 cb, "여러 행을 한 줄로 (VLOOKUP용)", "다중조회", "Ctrl+Shift+L"
     메뉴항목 cb, "열 머리글을 행 데이터로 (열 피벗 해제)", "열행전환", "Ctrl+Alt+B"
     메뉴항목 cb, "셀 배경 지우기 (범위 선택 필요)", "중복색지우기", "Ctrl+Shift+C"
 
@@ -1901,6 +2082,7 @@ Public Sub 자동필터()
     Dim 자동단추 As Boolean
     Dim 걸림 As Boolean
 
+    사용기록 "자동필터"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "필터"
@@ -1992,6 +2174,7 @@ Public Sub 첫행고정()
     Dim 머리글행 As Long
     Dim 되돌릴셀 As Range
 
+    사용기록 "첫행고정"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "첫 행 고정"
@@ -2048,10 +2231,14 @@ End Sub
 '   가로로 여러 칸을 선택하면 각 열마다 따로 넣는다.
 '------------------------------------------------------------
 Public Sub 소계넣기()
+    사용기록 "소계넣기"
+
     소계핵심 9, "SUBTOTAL 합계", False, "Ctrl+Shift+G"
 End Sub
 
 Public Sub 개수넣기()
+    사용기록 "개수넣기"
+
     소계핵심 3, "SUBTOTAL 개수", True, "Ctrl+Alt+G"
 End Sub
 
@@ -2408,6 +2595,7 @@ Public Sub 선택값으로필터()
     Dim 키들 As Variant
     Dim errNo As Long, errDesc As String
 
+    사용기록 "선택값으로필터"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "선택 값으로 필터"
@@ -2767,7 +2955,8 @@ Private Function 치트시트내용() As String
     s = s & "Ctrl+Alt+S      선택 영역의 가운데로  (병합 없이 걸쳐 보이기)" & vbLf
     s = s & "Ctrl+Shift+W    행/열 자동맞춤" & vbLf
     s = s & "Ctrl+Shift+S    첫 행 고정 / 해제  (머리글 자동 인식)" & vbLf
-    s = s & "Ctrl+Shift+H    시트 일괄정리  (모든 시트 A1으로, 확대 100%)" & vbLf & vbLf
+    s = s & "Ctrl+Shift+H    시트 일괄정리  (모든 시트 A1으로, 확대 100%)" & vbLf
+    s = s & "Ctrl+Shift+B    시트별 머리글 한눈에  (나란히 보기 / 자세히 보기: 열·첫 값·형식)" & vbLf & vbLf
     s = s & "[ 채우기 · 선택 ]" & vbLf
     s = s & "Ctrl+Alt+A      빠른 채우기  (Ctrl+E 업그레이드, 범위 지정 없이 표 끝까지)" & vbLf
     s = s & "Ctrl+Alt+Q      패턴 채우기  (1,2 → 3,4,5… 두 칸 이상 선택)" & vbLf
@@ -2783,7 +2972,8 @@ Private Function 치트시트내용() As String
     s = s & "Ctrl+Shift+T    클래식 피벗 정리  (부분합 제거, 되돌리기 불가)" & vbLf
     s = s & "Ctrl+Shift+D    중복행 색칠  (Ctrl로 골라 잡으면 값끼리 비교)" & vbLf
     s = s & "Ctrl+Shift+V    기준 열 중복  (열 골라서 색칠 · 그룹번호 · 새 시트로 추출)" & vbLf
-    s = s & "Ctrl+Shift+L    다중 VLOOKUP  (같은 값끼리 묶어 펼치기 · 그룹화)" & vbLf
+    s = s & "                붙어 있으면 D, 떨어져 있으면 V" & vbLf
+    s = s & "Ctrl+Shift+L    여러 행을 한 줄로 (VLOOKUP용)  (같은 값의 여러 행을 옆으로 모으기)" & vbLf
     s = s & "Ctrl+Alt+D      두 열 비교  (목록끼리 대조 · 같은 행끼리 비교)" & vbLf
     s = s & "Ctrl+Alt+B      열 머리글을 행 데이터로  (1월 2월 3월 열 -> 한 열로)" & vbLf
     s = s & "Ctrl+Shift+C    셀 배경 지우기  (선택 범위의 채우기 색 제거)" & vbLf
@@ -2842,10 +3032,14 @@ End Sub
 '   여러 열을 한 번에 처리할 수 있다.
 '------------------------------------------------------------
 Public Sub 일반으로변환()
+    사용기록 "일반으로변환"
+
     텍스트나누기 xlGeneralFormat, "일반"
 End Sub
 
 Public Sub 텍스트로변환()
+    사용기록 "텍스트로변환"
+
     텍스트나누기 xlTextFormat, "텍스트"
 End Sub
 
@@ -3231,6 +3425,7 @@ Public Sub 새창열기()
     Dim 창수 As Long
     Dim errNo As Long, errDesc As String
 
+    사용기록 "새창열기"
     If ActiveWorkbook Is Nothing Then
         MsgBox "먼저 파일을 열어주세요.", vbExclamation, "새 창 열기"
         Exit Sub
@@ -3274,6 +3469,7 @@ Public Sub 피벗만들기()
     Dim oldCalc As Long
     Dim errNo As Long, errDesc As String
 
+    사용기록 "피벗만들기"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "피벗테이블 만들기"
@@ -3400,6 +3596,11 @@ Public Sub 설정초기화()
     설정쓰기 "cmaZero", "D"
     설정쓰기 "cmaPlus", "N"
     설정쓰기 "cmaPColor", "K"
+    설정쓰기 "hdrMode", "S"
+    On Error Resume Next
+    DeleteSetting 사용기록앱, "사용횟수": DeleteSetting 사용기록앱, "메뉴횟수"
+    Err.Clear
+    On Error GoTo 0
 
     ' 열려 있는 모든 시트의 치트시트 도형 제거
     On Error Resume Next
@@ -3438,6 +3639,7 @@ Public Sub 표테두리()
     Dim oldScreen As Boolean
     Dim errNo As Long, errDesc As String
 
+    사용기록 "표테두리"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "표 테두리"
@@ -3620,7 +3822,7 @@ Public Sub 표테두리되돌리기()
 End Sub
 
 '--- 셀 배경 지우기 되돌리기용 보관 ---
-Private Sub 배경색보관(ByVal rg As Range)
+Private Sub 배경색보관(ByVal rg As Range, Optional ByVal 상한 As Long = 50000)
     Dim ar As Range
     Dim cel As Range
     Dim i As Long, n As Long
@@ -3628,7 +3830,8 @@ Private Sub 배경색보관(ByVal rg As Range)
 
     mBgOn = False
     If rg Is Nothing Then Exit Sub
-    If rg.Cells.CountLarge > 50000 Then Exit Sub
+    Set mBgRng = Nothing
+    If 상한 > 0 And rg.Cells.CountLarge > 상한 Then Exit Sub
 
     On Error GoTo Fail
     n = 0
@@ -3652,6 +3855,7 @@ Private Sub 배경색보관(ByVal rg As Range)
     mBgWb = rg.Worksheet.Parent.Name
     mBgWs = rg.Worksheet.Name
     mBgAddr = rg.Address
+    Set mBgRng = rg
     mBgColor = vC
     mBgIndex = vI
     mBgOn = True
@@ -3679,7 +3883,11 @@ Public Sub 배경색되돌리기()
     On Error Resume Next
     Application.ScreenUpdating = False
 
-    Set rng = Application.Workbooks(mBgWb).Worksheets(mBgWs).Range(mBgAddr)
+    If Not mBgRng Is Nothing Then
+        Set rng = mBgRng
+    Else
+        Set rng = Application.Workbooks(mBgWb).Worksheets(mBgWs).Range(mBgAddr)
+    End If
 
     i = 0
     For Each ar In rng.Areas
@@ -3695,6 +3903,7 @@ Public Sub 배경색되돌리기()
 
     mBgOn = False
     mBgAddr = ""
+    Set mBgRng = Nothing
     Err.Clear
     Application.ScreenUpdating = oldScreen
     On Error GoTo 0
@@ -3758,6 +3967,7 @@ Private Sub 중복값찾기(ByVal rng As Range)
     Dim 검사수 As Long, 색칠수 As Long
     Dim oldScreen As Boolean
     Dim errNo As Long, errDesc As String
+    Dim 진행총 As Double, 진행수 As Double
 
     If rng Is Nothing Then Exit Sub
 
@@ -3772,10 +3982,13 @@ Private Sub 중복값찾기(ByVal rng As Range)
         Exit Sub
     End If
     If 검사수 > 50000 Then
-        MsgBox "골라 잡은 칸이 너무 많습니다. (" & Format$(검사수, "#,##0") & "칸)" & vbCrLf & _
-               "5만 칸 이하로 줄여주세요.", vbExclamation, "중복 값 찾기"
-        Exit Sub
+        If MsgBox(Format$(검사수 / 10000, "0.#") & "만 칸이라 시간이 걸릴 수 있습니다. 진행할까요?" & vbCrLf & vbCrLf & _
+                  "진행 상황은 왼쪽 아래 상태 표시줄에 나옵니다." & vbCrLf & _
+                  "멈추려면 Esc 를 누르세요.", vbYesNo + vbQuestion, "중복 값 찾기") <> vbYes Then Exit Sub
     End If
+    진행총 = 검사수 * 2
+    진행수 = 0
+    Application.EnableCancelKey = xlErrorHandler
 
     oldScreen = Application.ScreenUpdating
     On Error GoTo Fail
@@ -3791,6 +4004,8 @@ Private Sub 중복값찾기(ByVal rng As Range)
     ' 1차 : 값별 개수
     For Each ar In rng.Areas
         For Each cel In ar.Cells
+            진행수 = 진행수 + 1
+            If 진행수 Mod 2000 = 0 Then Application.StatusBar = "중복 값 찾기 중...  " & Format$(진행수 / 진행총, "0%") & "   (멈추려면 Esc)"
             key = CStr(cel.Value)
             If Len(key) > 0 Then
                 If dic.Exists(key) Then
@@ -3803,11 +4018,13 @@ Private Sub 중복값찾기(ByVal rng As Range)
     Next ar
 
     ' 되돌리기용 보관
-    배경색보관 rng
+    배경색보관 rng, 0
 
     ' 2차 : 2개 이상인 값에 그룹별 색
     For Each ar In rng.Areas
         For Each cel In ar.Cells
+            진행수 = 진행수 + 1
+            If 진행수 Mod 2000 = 0 Then Application.StatusBar = "중복 값 찾기 중...  " & Format$(진행수 / 진행총, "0%") & "   (멈추려면 Esc)"
             key = CStr(cel.Value)
             If Len(key) > 0 Then
                 If dic(key) >= 2 Then
@@ -3822,6 +4039,8 @@ Private Sub 중복값찾기(ByVal rng As Range)
         Next cel
     Next ar
 
+    Application.EnableCancelKey = xlInterrupt
+    Application.StatusBar = False
     Application.ScreenUpdating = oldScreen
 
     If 색칠수 > 0 And mBgOn Then
@@ -3848,7 +4067,25 @@ Private Sub 중복값찾기(ByVal rng As Range)
 Fail:
     errNo = Err.Number
     errDesc = Err.Description
+    Application.EnableCancelKey = xlInterrupt
+    Application.StatusBar = False
     Application.ScreenUpdating = oldScreen
+    If errNo = 18 Then
+        If 색칠수 > 0 And mBgOn Then
+            If MsgBox("멈췄습니다. (" & Format$(색칠수, "#,##0") & "칸 칠함)" & vbCrLf & vbCrLf & _
+                      "칠한 만큼 되돌릴까요?", vbYesNo + vbQuestion, "중복 값 찾기") = vbYes Then
+                배경색되돌리기
+            Else
+                On Error Resume Next
+                Application.OnUndo "중복 값 찾기 취소", 접두어() & "배경색되돌리기"
+                Err.Clear
+            End If
+        Else
+            Application.StatusBar = "중복 값 찾기를 멈췄습니다."
+            상태표시줄예약
+        End If
+        Exit Sub
+    End If
     MsgBox "중복 값을 찾지 못했습니다." & vbCrLf & _
            "오류 " & errNo & ": " & errDesc, vbExclamation, "중복 값 찾기"
 End Sub
@@ -3863,6 +4100,7 @@ Public Sub 기준열중복()
     Dim ws As Worksheet
     Dim 데이터 As Range
 
+    사용기록 "기준열중복"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "기준 열 중복 찾기"
@@ -4736,6 +4974,7 @@ Public Sub 수식채우기()
     Dim oldCalc As Long
     Dim errNo As Long, errDesc As String
 
+    사용기록 "수식채우기"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "같은 수식 그대로 아래로"
@@ -4889,6 +5128,7 @@ Public Sub 인덱스열()
     Dim oldCalc As Long
     Dim errNo As Long, errDesc As String
 
+    사용기록 "인덱스열"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "인덱스 열 삽입"
@@ -5006,6 +5246,7 @@ Public Sub 값으로찾기()
     Dim oldScreen As Boolean
     Dim errNo As Long, errDesc As String
 
+    사용기록 "값으로찾기"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "값으로 찾기"
@@ -5079,7 +5320,7 @@ Fail:
 End Sub
 
 '============================================================
-'  다중 VLOOKUP (Ctrl+Shift+L)
+'  여러 행을 한 줄로 (VLOOKUP용) (Ctrl+Shift+L)
 '    VLOOKUP 은 첫 번째 일치만 가져온다.
 '    이 도구는 일치하는 여러 건을 옆으로 펼쳐 준다.
 '============================================================
@@ -5087,9 +5328,10 @@ Public Sub 다중조회()
     Dim ws As Worksheet
     Dim 데이터 As Range
 
+    사용기록 "다중조회"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
-        MsgBox "워크시트에서 실행해주세요.", vbExclamation, "다중 VLOOKUP"
+        MsgBox "워크시트에서 실행해주세요.", vbExclamation, "여러 행을 한 줄로 (VLOOKUP용)"
         Exit Sub
     End If
     Set ws = ActiveSheet
@@ -5139,7 +5381,7 @@ Private Sub 다중조회메뉴(ByVal 데이터 As Range)
         If mLkVal(i) Then 값수 = 값수 + 1
     Next i
 
-    메뉴제목 cb, "다중 VLOOKUP  -  같은 값끼리 묶어 펼치기 (그룹화)"
+    메뉴제목 cb, "여러 행을 한 줄로 (VLOOKUP용)  -  같은 값의 여러 행을 옆으로 모으기"
 
     '--- ① 묶을 기준 ---
     Set btn = cb.Controls.Add(Type:=msoControlButton)
@@ -5204,7 +5446,7 @@ Private Sub 다중조회메뉴(ByVal 데이터 As Range)
     Exit Sub
 Fail:
     MsgBox "메뉴를 표시하지 못했습니다." & vbCrLf & _
-           "오류 " & Err.Number & ": " & Err.Description, vbExclamation, "다중 VLOOKUP"
+           "오류 " & Err.Number & ": " & Err.Description, vbExclamation, "여러 행을 한 줄로 (VLOOKUP용)"
 End Sub
 
 Private Function 열이름(ByVal rg As Range, ByVal i As Long) As String
@@ -5284,7 +5526,7 @@ Public Sub 다중조회실행()
 
     If rowCnt > 20000 Then
         If MsgBox(Format$(rowCnt - 1, "#,##0") & "행을 처리합니다. 시간이 걸릴 수 있습니다." & vbCrLf & _
-                  "계속할까요?", vbOKCancel + vbQuestion, "다중 VLOOKUP") = vbCancel Then Exit Sub
+                  "계속할까요?", vbOKCancel + vbQuestion, "여러 행을 한 줄로 (VLOOKUP용)") = vbCancel Then Exit Sub
     End If
 
     ' 값 열 목록
@@ -5332,7 +5574,7 @@ Public Sub 다중조회실행()
     Next r
 
     If 최대건수 < 1 Then
-        MsgBox "처리할 데이터가 없습니다.", vbExclamation, "다중 VLOOKUP"
+        MsgBox "처리할 데이터가 없습니다.", vbExclamation, "여러 행을 한 줄로 (VLOOKUP용)"
         Exit Sub
     End If
 
@@ -5341,7 +5583,7 @@ Public Sub 다중조회실행()
     If 필요열 > 200 Then
         MsgBox "필요한 열이 " & 필요열 & "개로 너무 많습니다." & vbCrLf & _
                "한 키에 최대 " & 최대건수 & "건이 있습니다." & vbCrLf & _
-               "가져올 값 열을 줄여주세요.", vbExclamation, "다중 VLOOKUP"
+               "가져올 값 열을 줄여주세요.", vbExclamation, "여러 행을 한 줄로 (VLOOKUP용)"
         Exit Sub
     End If
 
@@ -5357,7 +5599,7 @@ Public Sub 다중조회실행()
     If mLkFormula Then
         If MsgBox("수식으로 넣으면 파일이 무거워져 Excel 이 느려질 수 있습니다." & vbCrLf & _
                   "먼저 저장한 뒤 진행하시길 권합니다." & vbCrLf & vbCrLf & _
-                  "계속할까요?", vbOKCancel + vbExclamation, "다중 VLOOKUP") = vbCancel Then Exit Sub
+                  "계속할까요?", vbOKCancel + vbExclamation, "여러 행을 한 줄로 (VLOOKUP용)") = vbCancel Then Exit Sub
     End If
 
     If 오른쪽있음 Then
@@ -5365,7 +5607,7 @@ Public Sub 다중조회실행()
                   "빈 열 " & 필요열 & "개를 끼워 넣고 채울까요?" & vbCrLf & vbCrLf & _
                   "기존 데이터는 오른쪽으로 밀립니다." & vbCrLf & _
                   "Ctrl+Z 로 되돌릴 수 있습니다.", _
-                  vbOKCancel + vbQuestion, "다중 VLOOKUP") = vbCancel Then Exit Sub
+                  vbOKCancel + vbQuestion, "여러 행을 한 줄로 (VLOOKUP용)") = vbCancel Then Exit Sub
         삽입함 = True
     End If
 
@@ -5444,9 +5686,9 @@ Public Sub 다중조회실행()
 
     On Error Resume Next
     If 삽입함 Then
-        Application.OnUndo "다중 VLOOKUP 취소", 접두어() & "삽입열되돌리기"
+        Application.OnUndo "여러 행을 한 줄로 (VLOOKUP용) 취소", 접두어() & "삽입열되돌리기"
     Else
-        Application.OnUndo "다중 VLOOKUP 취소", 접두어() & "조건열되돌리기"
+        Application.OnUndo "여러 행을 한 줄로 (VLOOKUP용) 취소", 접두어() & "조건열되돌리기"
     End If
     Err.Clear
     On Error GoTo Fail
@@ -5456,7 +5698,7 @@ Public Sub 다중조회실행()
            IIf(mLkDedup, "  (같은 조합은 한 번씩만)", "  (중복 포함)") & vbCrLf & _
            "새로 만든 열 : " & 필요열 & "개" & vbCrLf & _
            "넣은 방식 : " & IIf(mLkFormula, "수식", "값") & vbCrLf & vbCrLf & _
-           "Ctrl+Z 로 되돌릴 수 있습니다.", vbInformation, "다중 VLOOKUP"
+           "Ctrl+Z 로 되돌릴 수 있습니다.", vbInformation, "여러 행을 한 줄로 (VLOOKUP용)"
     Exit Sub
 
 Fail:
@@ -5468,7 +5710,7 @@ Fail:
     Err.Clear
     On Error GoTo 0
     MsgBox "펼치지 못했습니다." & vbCrLf & _
-           "오류 " & errNo & ": " & errDesc, vbExclamation, "다중 VLOOKUP"
+           "오류 " & errNo & ": " & errDesc, vbExclamation, "여러 행을 한 줄로 (VLOOKUP용)"
 End Sub
 
 '--- 한 행의 기준 키 문자열 ---
@@ -5594,6 +5836,7 @@ Public Sub 끝까지선택()
     Dim 끝행 As Long
     Dim errNo As Long, errDesc As String
 
+    사용기록 "끝까지선택"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then Exit Sub
     Set ws = ActiveSheet
@@ -5888,7 +6131,7 @@ Private Function 추출시트이름(ByVal wb As Workbook, ByVal 기본 As String) As Str
 End Function
 
 '============================================================
-'  다중 VLOOKUP - 고유 목록으로 새 시트
+'  여러 행을 한 줄로 (VLOOKUP용) - 고유 목록으로 새 시트
 '============================================================
 Public Sub 다중조회새시트()
     Dim ws As Worksheet, 새시트 As Worksheet
@@ -5956,7 +6199,7 @@ Public Sub 다중조회새시트()
     End If
 
     If 보이는수 < 1 Then
-        MsgBox "보이는 데이터가 없습니다.", vbExclamation, "다중 VLOOKUP"
+        MsgBox "보이는 데이터가 없습니다.", vbExclamation, "여러 행을 한 줄로 (VLOOKUP용)"
         Exit Sub
     End If
 
@@ -6013,7 +6256,7 @@ Public Sub 다중조회새시트()
         Application.ScreenUpdating = oldScreen
         MsgBox "필요한 열이 너무 많습니다." & vbCrLf & _
                "한 기준에 최대 " & 최대건수 & "개가 있습니다." & vbCrLf & _
-               "가져올 값 열을 줄여주세요.", vbExclamation, "다중 VLOOKUP"
+               "가져올 값 열을 줄여주세요.", vbExclamation, "여러 행을 한 줄로 (VLOOKUP용)"
         Exit Sub
     End If
 
@@ -6080,7 +6323,7 @@ Public Sub 다중조회새시트()
     On Error GoTo Fail
 
     With 새시트.Range("A1")
-        .Value = "다중 VLOOKUP  |  원본 : " & ws.Name & "!" & 데이터.Address(False, False) & _
+        .Value = "여러 행을 한 줄로 (VLOOKUP용)  |  원본 : " & ws.Name & "!" & 데이터.Address(False, False) & _
                  "  |  기준 " & 기준개수 & " / 값 " & 값개수 & _
                  IIf(mLkDedup, "  |  같은 조합은 한 번씩만", "  |  중복 포함")
         .Font.Size = 9
@@ -6119,7 +6362,7 @@ Public Sub 다중조회새시트()
            IIf(mLkDedup, "  (같은 조합은 한 번씩만)", "  (중복 포함)") & vbCrLf & _
            "원본 : " & ws.Name & "!" & 데이터.Address(False, False) & _
            IIf(보이는수 < rowCnt - 1, "  (보이는 " & 보이는수 & "행만)", ""), _
-           vbInformation, "다중 VLOOKUP"
+           vbInformation, "여러 행을 한 줄로 (VLOOKUP용)"
     Exit Sub
 
 Fail:
@@ -6127,7 +6370,7 @@ Fail:
     errDesc = Err.Description
     Application.ScreenUpdating = oldScreen
     MsgBox "만들지 못했습니다." & vbCrLf & _
-           "오류 " & errNo & ": " & errDesc, vbExclamation, "다중 VLOOKUP"
+           "오류 " & errNo & ": " & errDesc, vbExclamation, "여러 행을 한 줄로 (VLOOKUP용)"
 End Sub
 
 '--- 조회 기준/값 토글 래퍼 ---
@@ -6512,6 +6755,7 @@ Public Sub 열행전환()
     Dim ws As Worksheet
     Dim 데이터 As Range
 
+    사용기록 "열행전환"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "열 머리글을 행 데이터로"
@@ -7311,6 +7555,7 @@ Public Sub 가운데정렬()
     Dim 가운데로 As Boolean
     Dim errNo As Long, errDesc As String
 
+    사용기록 "가운데정렬"
     If TypeName(Selection) <> "Range" Then
         MsgBox "셀을 선택한 뒤 실행해주세요.", vbExclamation, "가운데 정렬"
         Exit Sub
@@ -7364,6 +7609,7 @@ Public Sub 가운데걸치기()
     Dim 걸치기로 As Boolean
     Dim errNo As Long, errDesc As String
 
+    사용기록 "가운데걸치기"
     If TypeName(Selection) <> "Range" Then
         MsgBox "셀을 선택한 뒤 실행해주세요.", vbExclamation, "선택 영역의 가운데로"
         Exit Sub
@@ -7486,6 +7732,7 @@ Public Sub 위칸채우기()
     Dim oldScreen As Boolean, oldCalc As Long
     Dim errNo As Long, errDesc As String
 
+    사용기록 "위칸채우기"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then Exit Sub
     Set ws = ActiveSheet
@@ -7589,6 +7836,7 @@ Public Sub 머리글위제거()
     Dim i As Long
     Dim errNo As Long, errDesc As String
 
+    사용기록 "머리글위제거"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then Exit Sub
     Set ws = ActiveSheet
@@ -7677,6 +7925,7 @@ Public Sub 두열대조()
     Dim ws As Worksheet
     Dim 데이터 As Range
 
+    사용기록 "두열대조"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "두 열 대조"
@@ -8460,6 +8709,7 @@ Public Sub 자동채우기()
     Dim oldCalc As Long
     Dim errNo As Long, errDesc As String
 
+    사용기록 "자동채우기"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "패턴 채우기"
@@ -8688,6 +8938,7 @@ Public Sub 빠른채우기()
     Dim oldCalc As Long
     Dim errNo As Long, errDesc As String
 
+    사용기록 "빠른채우기"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "빠른 채우기"
@@ -8893,6 +9144,7 @@ Public Sub 서식복사()
     Dim oldScreen As Boolean
     Dim errNo As Long, errDesc As String
 
+    사용기록 "서식복사"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "워크시트에서 실행해주세요.", vbExclamation, "서식 복사"
@@ -9937,6 +10189,7 @@ Public Sub 조건블록만들기()
     Dim clrRg As Range
     Dim 지우고만들기 As Boolean
 
+    사용기록 "조건블록만들기"
     title = "조건 열 세팅"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
@@ -10175,6 +10428,7 @@ Public Sub 고급필터()
     Dim n As Long, how As Long
     Dim title As String
 
+    사용기록 "고급필터"
     title = "고급필터"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
@@ -10274,6 +10528,7 @@ Public Sub 고급필터범위확인()
     Dim how As Long
     Dim title As String
 
+    사용기록 "고급필터범위확인"
     title = "고급필터 범위 확인"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
@@ -10402,6 +10657,7 @@ Public Sub 머리글로찾기()
     Dim txt As String
     Dim title As String
 
+    사용기록 "머리글로찾기"
     title = "머리글로 찾기"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
@@ -10893,6 +11149,8 @@ End Function
 
 Public Sub 목록만들기()
     Dim title As String
+    사용기록 "목록만들기"
+
     title = "목록 만들기"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(Selection) <> "Range" Then
@@ -10966,6 +11224,7 @@ Public Sub 선택값빼고필터()
     Dim crit() As String, i As Long, k As Variant
     Dim hasBlank As Boolean, isOn As Boolean
 
+    사용기록 "선택값빼고필터"
     title = "선택한 값 빼고 필터"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Or TypeName(Selection) <> "Range" Then
@@ -11102,6 +11361,7 @@ Public Sub 숨김모두풀기()
     Dim hasF As Boolean, clearF As Boolean, nR As Long, nC As Long
     Dim c As Long, s As Long, vc As Long, prev As Long, scopeTx As String
 
+    사용기록 "숨김모두풀기"
     title = "숨김 모두 풀기"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
@@ -11281,6 +11541,8 @@ End Sub
 '   여러 열을 고르면 모든 열이 색칠된 행만. 다시 누르면 해제.
 '------------------------------------------------------------
 Public Sub 색칠된행필터()
+    사용기록 "색칠된행필터"
+
     wtCFRun False
 End Sub
 
@@ -11288,6 +11550,8 @@ End Sub
 ' 색칠된 칸 전부 필터 (Ctrl+Alt+Shift+P) : 중복 색이든 손으로 칠한 색이든
 '------------------------------------------------------------
 Public Sub 색칠된칸전부필터()
+    사용기록 "색칠된칸전부필터"
+
     wtCFRun True
 End Sub
 
@@ -11492,3 +11756,474 @@ Fail:
     MsgBox "필터를 걸지 못했습니다." & vbCrLf & _
            "오류 " & Err.Number & ": " & Err.Description, vbExclamation, title
 End Sub
+
+'============================================================
+'  시트별 머리글 한눈에 (Ctrl+Shift+B, v1.2.4)
+'    창에서 나란히 / 자세히(이 시트) / 자세히(모든 시트) 중 고른다. 고른 값은 기억.
+'    결과는 새 시트에 만들고, 기존 시트는 건드리지 않는다.
+'============================================================
+Public Sub 시트머리글모음()
+    Dim wb As Workbook, ws As Worksheet, src As Worksheet, outWs As Worksheet
+    Dim hidN As Long, canThis As Boolean, withHidden As Boolean, mode As String, saved As String
+    Dim f As Object, ok As Boolean, allS As Boolean, pick As Range, got As Range
+    Dim r As Long, c As Long, hr As Long, mark As String, c1 As Long, c2 As Long, j As Long
+    Dim v As Variant, oldScreen As Boolean, sheetN As Long, msg As String
+
+    사용기록 "시트머리글모음"
+    If ActiveWorkbook Is Nothing Then Exit Sub
+    Set wb = ActiveWorkbook
+    If wb.ProtectStructure Then
+        MsgBox "통합 문서 구조가 보호되어 있어 새 시트를 만들 수 없습니다.", vbExclamation, "시트별 머리글 한눈에"
+        Exit Sub
+    End If
+
+    For Each ws In wb.Worksheets
+        If ws.Visible <> xlSheetVisible Then hidN = hidN + 1
+    Next ws
+    canThis = (TypeName(ActiveSheet) = "Worksheet")
+    If canThis Then canThis = Not 머리글목록시트(ActiveSheet)
+
+    saved = 설정읽기("hdrMode", "S")
+    mode = saved
+
+    ' 이 시트 머리글: 미리 2칸 이상 골라 두었으면 그 범위, 아니면 자동
+    If canThis Then
+        Set src = ActiveSheet
+        If TypeName(Selection) = "Range" Then
+            If Selection.Areas.Count = 1 And Selection.Cells.CountLarge > 1 And Selection.Rows.Count <= 2 Then
+                If Selection.Worksheet Is src Then Set pick = Selection
+            End If
+        End If
+    End If
+
+    On Error GoTo NoForm
+    Set f = VBA.UserForms.Add("frmWtHdrOpt")
+    f.Setup mode, hidN, canThis
+    Do
+        If canThis Then f.SetRangeText 범위글(src, pick)
+        f.Show vbModal
+        If Not f.PickRequested Then Exit Do
+        Set got = Nothing
+        On Error Resume Next
+        Set got = Application.InputBox("머리글 칸을 마우스로 끌어서 고르세요." & vbCrLf & _
+            "2줄을 고르면 윗줄은 구분, 아랫줄은 머리글로 씁니다.", _
+            "시트별 머리글 한눈에", Type:=8)
+        Err.Clear
+        On Error GoTo NoForm
+        If Not got Is Nothing Then
+            If Not got.Worksheet Is src Then
+                MsgBox "지금 시트에서 골라 주세요.", vbExclamation, "시트별 머리글 한눈에"
+            ElseIf got.Areas.Count > 1 Or got.Rows.Count > 2 Then
+                MsgBox "머리글은 한 덩어리로 1줄 또는 2줄만 골라 주세요.", vbExclamation, "시트별 머리글 한눈에"
+            Else
+                Set pick = got
+            End If
+        End If
+    Loop
+    ok = f.OK
+    mode = f.Mode
+    withHidden = f.WithHidden
+    Unload f
+    Set f = Nothing
+    GoTo Chosen
+NoForm:
+    Resume NoForm2
+NoForm2:
+    ' 창이 안 뜨면 저장된 값으로 바로 만든다
+    On Error Resume Next
+    If Not f Is Nothing Then Unload f
+    Err.Clear
+    ok = True
+    If mode = "T" And Not canThis Then mode = "S"
+    withHidden = False
+Chosen:
+    On Error GoTo 0
+    If Not ok Then Exit Sub
+    If mode <> saved Then 설정쓰기 "hdrMode", mode
+    allS = (mode <> "T")
+
+    oldScreen = Application.ScreenUpdating
+    On Error GoTo Fail
+    Application.ScreenUpdating = False
+
+    If mode = "T" Then
+        Set src = ActiveSheet
+        Set outWs = 머리글시트만들기(wb, "머리글_" & Left$(src.Name, 22), Nothing)
+        hr = 머리글행추정(src, mark)
+        이시트세로 outWs, src, hr, mark, pick
+        sheetN = 1
+    ElseIf mode = "A" Then
+        Set outWs = 머리글시트만들기(wb, "머리글목록", Nothing)
+        outWs.Range("A1:F1").Value = Array("시트", "열", "구분", "머리글", "첫 값", "데이터 형식")
+        outWs.Range("A:D,F:F").NumberFormat = "@"
+        r = 2
+        For Each ws In wb.Worksheets
+            If ws Is outWs Then GoTo NextA
+            If 머리글목록시트(ws) Then GoTo NextA
+            If ws.Visible <> xlSheetVisible And Not withHidden Then GoTo NextA
+            hr = 머리글행추정(ws, mark)
+            r = 세로줄쓰기(outWs, r, ws, hr, True, Nothing)
+            sheetN = sheetN + 1
+            If r > outWs.Rows.Count - 20000 Then Exit For
+NextA:
+        Next ws
+        세로표꾸미기 outWs, 1, r - 1, 6, 3
+    Else
+        Set outWs = 머리글시트만들기(wb, "머리글목록", Nothing)
+        outWs.Cells.NumberFormat = "@"
+        c = 0
+        For Each ws In wb.Worksheets
+            If ws Is outWs Then GoTo NextS
+            If 머리글목록시트(ws) Then GoTo NextS
+            If ws.Visible <> xlSheetVisible And Not withHidden Then GoTo NextS
+            c = c + 1
+            If c > outWs.Columns.Count Then Exit For
+            outWs.Hyperlinks.Add Anchor:=outWs.Cells(1, c), Address:="", _
+                SubAddress:="'" & Replace(ws.Name, "'", "''") & "'!A1", _
+                TextToDisplay:=ws.Name & IIf(ws.Visible <> xlSheetVisible, " (숨김)", "")
+            hr = 머리글행추정(ws, mark)
+            If hr = 0 Then
+                outWs.Cells(2, c).Value = "(빈 시트)"
+            Else
+                outWs.Cells(2, c).Value = hr & "행" & mark
+                머리글구간 ws, hr, c1, c2
+                If c1 > 0 Then
+                    If c2 - c1 + 1 > outWs.Rows.Count - 2 Then c2 = c1 + outWs.Rows.Count - 3
+                    v = ws.Range(ws.Cells(hr, c1), ws.Cells(hr, c2)).Value
+                    If Not IsArray(v) Then
+                        outWs.Cells(3, c).Value = 셀글자(v)
+                    Else
+                        For j = 1 To UBound(v, 2)
+                            outWs.Cells(2 + j, c).Value = 셀글자(v(1, j))
+                        Next j
+                    End If
+                End If
+            End If
+            sheetN = sheetN + 1
+NextS:
+        Next ws
+        목록꾸미기 outWs, 2, "A3"
+    End If
+
+    Application.ScreenUpdating = oldScreen
+    If allS Then
+        msg = "[" & outWs.Name & "] 시트에 " & sheetN & "개 시트의 머리글을 모았습니다."
+    Else
+        msg = "[" & outWs.Name & "] 시트에 머리글을 모았습니다."
+    End If
+    Application.StatusBar = msg & "  필요 없으면 이 시트만 지우면 됩니다."
+    상태표시줄예약
+    Exit Sub
+
+Fail:
+    Application.ScreenUpdating = oldScreen
+    MsgBox "머리글을 모으지 못했습니다." & vbCrLf & _
+           "오류 " & Err.Number & ": " & Err.Description, vbExclamation, "시트별 머리글 한눈에"
+End Sub
+
+Private Sub 이시트세로(ByVal outWs As Worksheet, ByVal src As Worksheet, ByVal hr As Long, ByVal mark As String, ByVal pick As Range)
+    Dim r As Long
+    outWs.Hyperlinks.Add Anchor:=outWs.Range("A1"), Address:="", _
+        SubAddress:="'" & Replace(src.Name, "'", "''") & "'!A1", TextToDisplay:=src.Name
+    If Not pick Is Nothing Then
+        outWs.Range("B1").Value = "머리글 " & 범위글(src, pick)
+    ElseIf hr = 0 Then
+        outWs.Range("B1").Value = "(빈 시트)"
+        Exit Sub
+    Else
+        outWs.Range("B1").Value = "머리글 " & hr & "행" & mark
+    End If
+    outWs.Range("A3:E3").Value = Array("열", "구분", "머리글", "첫 값", "데이터 형식")
+    outWs.Range("A:C,E:E").NumberFormat = "@"
+    r = 세로줄쓰기(outWs, 4, src, hr, False, pick)
+    세로표꾸미기 outWs, 3, r - 1, 5, 2
+End Sub
+
+'--- 창에 보여 줄 머리글 범위 글자 ---
+Private Function 범위글(ByVal src As Worksheet, ByVal pick As Range) As String
+    Dim hr As Long, mark As String, c1 As Long, c2 As Long, a As String
+    If Not pick Is Nothing Then
+        a = Split(pick.Cells(1, 1).Address(True, False), "$")(0) & "~" & Split(pick.Cells(1, pick.Columns.Count).Address(True, False), "$")(0)
+        If pick.Rows.Count = 2 Then
+            범위글 = "" & pick.Row & "~" & (pick.Row + 1) & "행 " & a & " (직접 고름 · 윗줄은 구분)"
+        Else
+            범위글 = "" & pick.Row & "행 " & a & " (직접 고름)"
+        End If
+        Exit Function
+    End If
+    hr = 머리글행추정(src, mark)
+    If hr = 0 Then 범위글 = "(빈 시트)": Exit Function
+    머리글구간 src, hr, c1, c2
+    If c1 = 0 Then 범위글 = "" & hr & "행": Exit Function
+    범위글 = "" & hr & "행 " & Split(src.Cells(1, c1).Address(True, False), "$")(0) & "~" & Split(src.Cells(1, c2).Address(True, False), "$")(0) & " (자동)"
+End Function
+
+'--- 세로로 한 줄씩 쓰기: [시트] · 열 · 머리글 · 첫 값 · 형식. 다음 빈 행 번호를 돌려준다 ---
+Private Function 세로줄쓰기(ByVal outWs As Worksheet, ByVal r As Long, ByVal src As Worksheet, _
+                                ByVal hr As Long, ByVal withSheet As Boolean, ByVal pick As Range) As Long
+    Dim c1 As Long, c2 As Long, j As Long, i As Long, lastR As Long, k As Long
+    Dim hv As Variant, blk As Range, bv As Variant, cel As Range, colTxt As String
+    Dim sheetTxt As String, grpRow As Long, gc As Range
+
+    k = IIf(withSheet, 1, 0)
+    If Not pick Is Nothing Then
+        hr = pick.Row + pick.Rows.Count - 1
+        If pick.Rows.Count = 2 Then grpRow = pick.Row
+    End If
+    sheetTxt = src.Name & IIf(src.Visible <> xlSheetVisible, " (숨김)", "")
+    If Not pick Is Nothing Then
+        c1 = pick.Column: c2 = pick.Column + pick.Columns.Count - 1
+    ElseIf hr > 0 Then
+        머리글구간 src, hr, c1, c2
+    End If
+    If hr = 0 Or c1 = 0 Then
+        If withSheet Then
+            outWs.Hyperlinks.Add Anchor:=outWs.Cells(r, 1), Address:="", _
+                SubAddress:="'" & Replace(src.Name, "'", "''") & "'!A1", TextToDisplay:=sheetTxt
+            outWs.Cells(r, 4).Value = "(빈 시트)"
+            r = r + 1
+        End If
+        세로줄쓰기 = r
+        Exit Function
+    End If
+
+    hv = src.Range(src.Cells(hr, c1), src.Cells(hr, c2)).Value
+    If Not IsArray(hv) Then
+        Dim one(1 To 1, 1 To 1) As Variant
+        one(1, 1) = hv: hv = one
+    End If
+    lastR = src.UsedRange.Row + src.UsedRange.Rows.Count - 1
+    If lastR > hr + 2000 Then lastR = hr + 2000
+    If lastR > hr Then
+        Set blk = src.Range(src.Cells(hr + 1, c1), src.Cells(lastR, c2))
+        bv = blk.Value
+        If Not IsArray(bv) Then
+            Dim one2(1 To 1, 1 To 1) As Variant
+            one2(1, 1) = bv: bv = one2
+        End If
+    End If
+
+    For j = 1 To c2 - c1 + 1
+        If withSheet Then
+            outWs.Hyperlinks.Add Anchor:=outWs.Cells(r, 1), Address:="", _
+                SubAddress:="'" & Replace(src.Name, "'", "''") & "'!" & src.Cells(hr, c1 + j - 1).Address(False, False), _
+                TextToDisplay:=sheetTxt
+        End If
+        colTxt = Split(src.Cells(1, c1 + j - 1).Address(True, False), "$")(0)
+        outWs.Cells(r, k + 1).Value = colTxt
+        ' 구분: 고른 2줄의 윗줄, 아니면 바로 위 칸이 병합 칸일 때만
+        If grpRow > 0 Then
+            Set gc = src.Cells(grpRow, c1 + j - 1)
+            If gc.MergeCells Then Set gc = gc.MergeArea.Cells(1, 1)
+            outWs.Cells(r, k + 2).Value = 셀글자(gc.Value)
+        ElseIf hr > 1 Then
+            Set gc = src.Cells(hr - 1, c1 + j - 1)
+            If gc.MergeCells Then outWs.Cells(r, k + 2).Value = 셀글자(gc.MergeArea.Cells(1, 1).Value)
+        End If
+        outWs.Cells(r, k + 3).Value = IIf(IsEmpty(hv(1, j)), "(빈 칸)", 셀글자(hv(1, j)))
+        Set cel = Nothing
+        If Not blk Is Nothing Then
+            For i = 1 To UBound(bv, 1)
+                If Not IsEmpty(bv(i, j)) Then
+                    If Not (VarType(bv(i, j)) = vbString And Len(bv(i, j)) = 0) Then Set cel = blk.Cells(i, j): Exit For
+                End If
+            Next i
+        End If
+        If cel Is Nothing Then
+            outWs.Cells(r, k + 5).Value = "(값 없음)"
+        Else
+            If IsError(cel.Value) Then
+                outWs.Cells(r, k + 4).NumberFormat = "@"
+                outWs.Cells(r, k + 4).Value = cel.Text
+            Else
+                outWs.Cells(r, k + 4).NumberFormat = cel.NumberFormat
+                outWs.Cells(r, k + 4).Value = cel.Value
+            End If
+            outWs.Cells(r, k + 5).Value = 데이터형식설명(cel)
+        End If
+        r = r + 1
+    Next j
+    세로줄쓰기 = r
+End Function
+
+Private Sub 세로표꾸미기(ByVal outWs As Worksheet, ByVal headRow As Long, ByVal lastRow As Long, _
+                     ByVal nCols As Long, ByVal grpCol As Long)
+    Dim i As Long
+    ' 구분이 하나도 없으면 구분 칸을 지운다
+    If lastRow > headRow Then
+        If Application.WorksheetFunction.CountA(outWs.Range(outWs.Cells(headRow + 1, grpCol), outWs.Cells(lastRow, grpCol))) = 0 Then
+            outWs.Columns(grpCol).Delete
+            nCols = nCols - 1
+        End If
+    End If
+    With outWs
+        .Range(.Cells(headRow, 1), .Cells(headRow, nCols)).Font.Bold = True
+        .Range(.Cells(headRow, 1), .Cells(headRow, nCols)).Interior.Color = RGB(226, 239, 218)
+        .Range(.Cells(headRow, 1), .Cells(IIf(lastRow > headRow, lastRow, headRow), nCols)).Columns.AutoFit
+        For i = 1 To nCols
+            ' 필터 단추 자리만큼 조금 넓힌다
+            If .Columns(i).ColumnWidth < 60 Then .Columns(i).ColumnWidth = .Columns(i).ColumnWidth + 2.5
+        Next i
+        If .Columns(nCols - 1).ColumnWidth > 24 Then .Columns(nCols - 1).ColumnWidth = 24
+        If .Columns(1).ColumnWidth > 30 Then .Columns(1).ColumnWidth = 30
+        If lastRow > headRow Then .Range(.Cells(headRow, 1), .Cells(lastRow, nCols)).AutoFilter
+        .Activate
+        .Cells(headRow + 1, 1).Select
+    End With
+    ActiveWindow.FreezePanes = False
+    ActiveWindow.FreezePanes = True
+    outWs.Range("A1").Select
+End Sub
+
+'--- 첫 값의 데이터 형식을 말로 ---
+Private Function 데이터형식설명(ByVal cel As Range) As String
+    Dim v As Variant, s As String, nf As String
+    v = cel.Value
+    If IsError(v) Then
+        s = "오류"
+    ElseIf VarType(v) = vbDate Then
+        s = "날짜"
+    ElseIf VarType(v) = vbBoolean Then
+        s = "참/거짓"
+    ElseIf VarType(v) = vbString Then
+        If IsNumeric(v) Then s = "텍스트(숫자)" Else s = "텍스트"
+    Else
+        s = "숫자"
+    End If
+    If cel.HasFormula Then s = "수식·" & s
+    데이터형식설명 = s
+End Function
+
+Private Function 셀글자(ByVal v As Variant) As String
+    If IsError(v) Then
+        셀글자 = "#ERR"
+    ElseIf IsEmpty(v) Then
+        셀글자 = ""
+    Else
+        셀글자 = CStr(v)
+    End If
+End Function
+
+'--- 머리글 행에서 처음·마지막으로 채워진 열 ---
+Private Sub 머리글구간(ByVal ws As Worksheet, ByVal hr As Long, ByRef c1 As Long, ByRef c2 As Long)
+    Dim rr As Range, v As Variant, c As Long
+    c1 = 0: c2 = 0
+    Set rr = Intersect(ws.Rows(hr), ws.UsedRange)
+    If rr Is Nothing Then Exit Sub
+    v = rr.Value
+    If Not IsArray(v) Then
+        If Not IsEmpty(v) Then c1 = rr.Column: c2 = rr.Column
+        Exit Sub
+    End If
+    For c = 1 To UBound(v, 2)
+        If Not IsEmpty(v(1, c)) Then
+            If c1 = 0 Then c1 = rr.Column + c - 1
+            c2 = rr.Column + c - 1
+        End If
+    Next c
+End Sub
+
+'--- 새 결과 시트 (이름 겹치면 (2), (3)...) ---
+Private Function 머리글시트만들기(ByVal wb As Workbook, ByVal baseName As String, ByVal afterWs As Worksheet) As Worksheet
+    Dim nm As String, k As Long, ws As Worksheet, ch As Variant
+    For Each ch In Array(":", "\", "/", "?", "*", "[", "]")
+        baseName = Replace(baseName, ch, "")
+    Next ch
+    nm = baseName: k = 1
+    Do While 시트있음(wb, nm)
+        k = k + 1
+        nm = Left$(baseName, 26) & " (" & k & ")"
+    Loop
+    If afterWs Is Nothing Then
+        Set ws = wb.Worksheets.Add(Before:=wb.Sheets(1))
+    Else
+        Set ws = wb.Worksheets.Add(After:=afterWs)
+    End If
+    ws.Name = nm
+    On Error Resume Next
+    ws.CustomProperties.Add "wtHeaderList", "1"
+    Err.Clear
+    Set 머리글시트만들기 = ws
+End Function
+
+'--- 이 도구가 만든 머리글 시트인지 ---
+Private Function 머리글목록시트(ByVal ws As Worksheet) As Boolean
+    Dim p As Object
+    On Error Resume Next
+    For Each p In ws.CustomProperties
+        If p.Name = "wtHeaderList" Then 머리글목록시트 = True: Exit Function
+    Next p
+    If CStr(ws.Range("A1").Value) = "시트" And CStr(ws.Range("B1").Value) = "머리글 행" Then 머리글목록시트 = True
+End Function
+
+Private Sub 목록꾸미기(ByVal outWs As Worksheet, ByVal headRows As Long, ByVal freezeAt As String)
+    With outWs
+        .Range(.Rows(1), .Rows(headRows)).Font.Bold = True
+        .Range(.Rows(1), .Rows(headRows)).Interior.Color = RGB(226, 239, 218)
+        .Columns("A:B").AutoFit
+        .Activate
+        .Range(freezeAt).Select
+    End With
+    ActiveWindow.FreezePanes = False
+    ActiveWindow.FreezePanes = True
+    outWs.Range("A1").Select
+End Sub
+
+'--- 머리글 행 추정: 필터 → 표 → 글자가 많은 첫 행 (SUBTOTAL·숫자 행, 제목 줄은 건너뜀) ---
+Private Function 머리글행추정(ByVal ws As Worksheet, ByRef mark As String) As Long
+    Dim ur As Range, rr As Range, v As Variant, f As Variant
+    Dim r As Long, lastR As Long, c As Long, n As Long, maxN As Long, firstR As Long
+    Dim txt As Long, num As Long, hasSub As Boolean
+
+    mark = ""
+    On Error Resume Next
+    If ws.AutoFilterMode Then
+        머리글행추정 = ws.AutoFilter.Range.Row
+        If 머리글행추정 > 0 Then mark = " (필터)": Exit Function
+    End If
+    If ws.ListObjects.Count > 0 Then
+        머리글행추정 = ws.ListObjects(1).HeaderRowRange.Row
+        If 머리글행추정 > 0 Then mark = " (표)": Exit Function
+    End If
+    Err.Clear
+    On Error GoTo Fail
+
+    Set ur = ws.UsedRange
+    If Application.WorksheetFunction.CountA(ur) = 0 Then Exit Function
+    lastR = ur.Row + IIf(ur.Rows.Count > 30, 30, ur.Rows.Count) - 1
+    For r = ur.Row To lastR
+        n = Application.WorksheetFunction.CountA(Intersect(ws.Rows(r), ur))
+        If n > maxN Then maxN = n
+        If firstR = 0 And n > 0 Then firstR = r
+    Next r
+
+    For r = ur.Row To lastR
+        Set rr = Intersect(ws.Rows(r), ur)
+        n = Application.WorksheetFunction.CountA(rr)
+        If n > 0 And n * 2 >= maxN Then
+            v = rr.Value: f = rr.Formula
+            txt = 0: num = 0: hasSub = False
+            If IsArray(v) Then
+                For c = 1 To UBound(v, 2)
+                    If InStr(1, UCase$(CStr(f(1, c))), "SUBTOTAL(") > 0 Or InStr(1, UCase$(CStr(f(1, c))), "AGGREGATE(") > 0 Then hasSub = True
+                    If IsError(v(1, c)) Then
+                        num = num + 1
+                    ElseIf VarType(v(1, c)) = vbString Then
+                        If Len(v(1, c)) > 0 Then txt = txt + 1
+                    ElseIf Not IsEmpty(v(1, c)) Then
+                        num = num + 1
+                    End If
+                Next c
+            ElseIf VarType(v) = vbString Then
+                txt = 1
+            End If
+            If Not hasSub And txt > 0 And txt >= num Then 머리글행추정 = r: Exit Function
+        End If
+    Next r
+    머리글행추정 = firstR
+    If firstR > 0 Then mark = " (추정)"
+    Exit Function
+Fail:
+    머리글행추정 = firstR
+    If firstR > 0 Then mark = " (추정)"
+End Function

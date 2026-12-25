@@ -2,7 +2,7 @@
 
 *[한국어 README](README.md)*
 
-**45 everyday Excel jobs, one key each.** Unpivot columns, multi-VLOOKUP, compare two
+**46 everyday Excel jobs, one key each.** Unpivot columns, every VLOOKUP match on one row, compare two
 lists — the things Power Query or a long manual routine used to be needed for.
 Excel 2016+ on Windows.
 
@@ -28,10 +28,10 @@ Step-by-step instructions are in [`src/en/INSTALL.txt`](src/en/INSTALL.txt) and 
 | `Ctrl+Shift+W` | AutoFit rows and columns |
 | `Ctrl+Shift+K` | Stick the shortcut list onto the sheet |
 
-There is no need to memorise 45. `Ctrl+Shift+M` opens a menu holding every one of them,
+There is no need to memorise 46. `Ctrl+Shift+M` opens a menu holding every one of them,
 each printed with its shortcut.
 
-## All 45 shortcuts
+## All 46 shortcuts
 
 30 on `Ctrl+Shift`, 15 on `Ctrl+Alt`.
 
@@ -74,8 +74,8 @@ each printed with its shortcut.
 | Key | What it does | Undo |
 |---|---|---|
 | `Ctrl+Alt+B` | Column Headers to Row Data (`Jan Feb Mar` columns into one) | — |
-| `Ctrl+Shift+L` | Multi VLOOKUP (group matching values and spread them out) | `Ctrl+Z` |
-| `Ctrl+Shift+V` | Duplicates by Key Column (highlight · number · extract) | `Ctrl+Z` |
+| `Ctrl+Shift+L` | One Row per Key (for VLOOKUP) (every row of a key side by side) | `Ctrl+Z` |
+| `Ctrl+Shift+V` | Duplicates by Key Column (highlight · number · extract) · columns next to each other: D, apart: V | `Ctrl+Z` |
 | `Ctrl+Alt+D` | Compare Two Columns (between lists · within each row) | `Ctrl+Z` |
 | `Ctrl+Shift+D` | Highlight Duplicate Rows (Ctrl-click cells to compare values instead) | `Ctrl+Z` |
 | `Ctrl+Shift+C` | Clear Cell Fill (removes fill color in the selection) | `Ctrl+Z` |
@@ -103,7 +103,8 @@ each printed with its shortcut.
 | `Ctrl+Shift+N` | Copy File Path (full path to the clipboard) | — |
 | `Ctrl+Shift+P` | Set Password (open password, default `1234`) | — |
 | `Ctrl+Shift+K` | Paste / remove this list | `Ctrl+Z` |
-| `Ctrl+Shift+M` | Work Tools menu — when in doubt, press this one | — |
+| `Ctrl+Shift+M` | Work Tools menu — when in doubt, press this one (search box · category lists) | — |
+| `Ctrl+Shift+B` | Headers of Every Sheet (side by side / detailed, on a new sheet) | — |
 
 On top of these, **closing a saved file with no open password asks whether to set one.**
 
@@ -150,7 +151,7 @@ If you installed it by hand, delete `PERSONAL.XLSB` from the `XLSTART` folder.
 
 - [`docs/Excel_Work_Tools_v1.2_Guide.html`](docs/Excel_Work_Tools_v1.2_Guide.html)
 
-Install, all 45 features, screenshots and a FAQ on one page. It opens in English and the
+Install, all 46 features, screenshots and a FAQ on one page. It opens in English and the
 **한국어** button in the sidebar switches the whole page to Korean.
 
 Ten of its screenshots still show Korean Windows and Korean Excel dialogs — those are

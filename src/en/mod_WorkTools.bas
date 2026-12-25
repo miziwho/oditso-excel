@@ -34,13 +34,14 @@ Option Explicit
 '    Ctrl+Shift+P  Set Password
 '    Ctrl+Shift+O  Open New Window
 '    Ctrl+Shift+K  Paste / Remove Shortcut List
-'    Ctrl+Shift+L  Multi VLOOKUP (spread several hits sideways)
+'    Ctrl+Shift+L  One Row per Key (for VLOOKUP)
 '    Ctrl+Alt+F    Find by Value (matches the result)
 '    Ctrl+Shift+1  Fill Formula Down
 '    Ctrl+Shift+2  Insert Index Column
 '    Ctrl+Shift+3  Select to End of Table (ignores blanks)
 '    Ctrl+Shift+4  Fill Blanks From Above
 '    Ctrl+Shift+M  Work Tools Menu
+'    Ctrl+Shift+B  Headers of Every Sheet (v1.2.4)
 '
 '    Ctrl+Alt+Z    Center / Default (toggle)
 '    Ctrl+Alt+S    Center Across Selection (without merging)
@@ -60,9 +61,9 @@ Option Explicit
 '============================================================
 
 Private Const FORMAT_BRUSH_SECONDS As Long = 40
-Public Const TOOL_VERSION As String = "1.2.3"
-Public Const TOOL_VERSION_DATE As String = "2026-12-08"
-Public Const BUILD_TIME As String = "2026-12-08 08:30"
+Public Const TOOL_VERSION As String = "1.2.4"
+Public Const TOOL_VERSION_DATE As String = "2026-12-25"
+Public Const BUILD_TIME As String = "2026-12-25 17:00"
 Public Const AUTHOR As String = "SH"
 Public Const SITE As String = "oditso.com"
 
@@ -133,6 +134,8 @@ Private mBdrOn As Boolean
 ' kept so the cleared cell fill can be undone
 Private mBgWb As String, mBgWs As String, mBgAddr As String
 Private mBgColor As Variant, mBgIndex As Variant, mBgOn As Boolean
+Private mBgRng As Range
+Private Const USAGE_APP As String = "WorkTools"
 
 ' stops each step from reporting when the combined button calls them
 Private mQuiet As Boolean
@@ -317,6 +320,7 @@ Public Sub RegisterShortcuts()
     Application.OnKey "^+3", p & "SelectToEnd"
     Application.OnKey "^+4", p & "FillBlanksFromAbove"
     Application.OnKey "^+m", p & "MacroLauncher"
+    Application.OnKey "^+b", p & "SheetHeaders"
 
     Application.OnKey "^%z", p & "ToggleCenterAlign"
     Application.OnKey "^%s", p & "CenterAcrossSelection"
@@ -373,6 +377,7 @@ Public Sub UnregisterShortcuts()
     Application.OnKey "^+3"
     Application.OnKey "^+4"
     Application.OnKey "^+m"
+    Application.OnKey "^+b"
     Application.OnKey "^%z"
     Application.OnKey "^%s"
     Application.OnKey "^%a"
@@ -586,6 +591,7 @@ Public Sub SetPassword()
     Dim Pwd As String
     Dim ErrMsg As String
 
+    LogUse "SetPassword"
     If ActiveWorkbook Is Nothing Then
         MsgBox "Open the file you want to protect first, then run this.", vbExclamation, "Set Open Password"
         Exit Sub
@@ -822,6 +828,7 @@ End Sub
 Public Sub CopyToNewWorkbook()
     Dim sh As Object
 
+    LogUse "CopyToNewWorkbook"
     On Error GoTo Fail
 
     If ActiveWorkbook Is Nothing Then
@@ -844,6 +851,8 @@ End Sub
 ' 2. CommaFormat (Ctrl+Shift+X)
 '------------------------------------------------------------
 Public Sub CommaFormat()
+    LogUse "CommaFormat"
+
     On Error GoTo Fail
 
     If TypeName(Selection) <> "Range" Then
@@ -894,6 +903,7 @@ Public Sub ClassicPivotCleanup()
     Dim i As Long
     Dim oldScreen As Boolean
 
+    LogUse "ClassicPivotCleanup"
     oldScreen = Application.ScreenUpdating
 
     On Error Resume Next
@@ -965,6 +975,7 @@ Public Sub TidyAllSheets()
     Dim oldScreen As Boolean, oldEvents As Boolean
     Dim n As Long
 
+    LogUse "TidyAllSheets"
     If ActiveWorkbook Is Nothing Then Exit Sub
     Set Wb = ActiveWorkbook
 
@@ -1021,6 +1032,7 @@ Public Sub AutoFitRowsCols()
     Dim prevWidth() As Variant
     Dim prevHeight() As Variant
 
+    LogUse "AutoFitRowsCols"
     If TypeName(Selection) <> "Range" Then
         MsgBox "Please select a cell first.", vbExclamation, "AutoFit Rows and Columns"
         Exit Sub
@@ -1093,6 +1105,7 @@ Public Sub ExportSheetAsText()
     Dim errNo As Long, errDesc As String
     Dim saveErr As Long, saveDesc As String
 
+    LogUse "ExportSheetAsText"
     If ActiveWorkbook Is Nothing Then
         MsgBox "There is no sheet to save.", vbExclamation, "Export Sheet as Text"
         Exit Sub
@@ -1226,6 +1239,7 @@ Public Sub HighlightDuplicateRows()
     Dim colorNo As Long
     Dim i As Long
 
+    LogUse "HighlightDuplicateRows"
     If TypeName(Selection) <> "Range" Then
         MsgBox "Please select a cell first.", vbExclamation, "Highlight Duplicate Rows"
         Exit Sub
@@ -1451,6 +1465,7 @@ Public Sub ClearFillColor()
     Dim oldScreen As Boolean
     Dim errNo As Long, errDesc As String
 
+    LogUse "ClearFillColor"
     If TypeName(Selection) <> "Range" Then
         MsgBox "Select the range whose fill color should be cleared, then run again.", vbExclamation, "Clear Cell Fill"
         Exit Sub
@@ -1507,6 +1522,7 @@ End Sub
 Public Sub CopyFilePath()
     Dim s As String
 
+    LogUse "CopyFilePath"
     If ActiveWorkbook Is Nothing Then Exit Sub
 
     If ActiveWorkbook.Path = "" Then
@@ -1544,7 +1560,172 @@ End Function
 '     a CommandBar popup instead of a UserForm - no reference needed
 '============================================================
 
+'------------------------------------------------------------
+' Work Tools menu (Ctrl+Shift+M, v1.2.4)
+'   search box + 8 category lists (4 on top / 4 below)
+'   top left: the 5 tools run most from this menu (blocked shortcuts float up)
+'   if the menu window fails, the old popup menu is shown instead
+'------------------------------------------------------------
 Public Sub MacroLauncher()
+    Dim items As Collection, fav As Collection
+    Dim f As Object
+    Dim m As String
+
+    On Error GoTo Fallback
+    Set items = MenuItems()
+    Set fav = MostUsed(items, 5)
+    Set f = VBA.UserForms.Add("frmWtMenu")
+    f.SetItems items, fav
+    f.Show vbModal
+    m = f.Chosen
+    Unload f
+    Set f = Nothing
+    On Error GoTo 0
+    If Len(m) > 0 Then LogMenuUse m: Application.Run MacroPrefix() & m
+    Exit Sub
+
+Fallback:
+    On Error Resume Next
+    If Not f Is Nothing Then Unload f
+    Err.Clear
+    On Error GoTo 0
+    MacroLauncherPopup
+End Sub
+
+Private Function MenuItems() As Collection
+    Dim c As New Collection
+    AddMenuRow c, 1, "Find by Header", "FindByHeader", "Ctrl+Alt+H", "Pick a header and filter or colour many values at once."
+    AddMenuRow c, 1, "Find by Value", "FindByValue", "Ctrl+Alt+F", "Finds by the shown result of formulas and selects every match."
+    AddMenuRow c, 1, "Highlight Duplicate Rows", "HighlightDuplicateRows", "Ctrl+Shift+D", "Colours rows whose whole selected range matches. Next to each other: D. Apart: V."
+    AddMenuRow c, 1, "Duplicates by Column", "ColumnDuplicates", "Ctrl+Shift+V", "Uses only the columns you pick: colour, group number or extract. Next to each other: D. Apart: V."
+    AddMenuRow c, 1, "Compare Two Columns", "CompareTwoColumns", "Ctrl+Alt+D", "Two ways: compare lists (1/0 and counts) / compare row by row (rows that differ turn pink)."
+    AddMenuRow c, 1, "One Row per Key (for VLOOKUP)", "MultiLookup", "Ctrl+Shift+L", "Lays every match of a key side by side so one VLOOKUP gets them all."
+    AddMenuRow c, 2, "Turn Filter On / Off", "ToggleAutoFilter", "Ctrl+Shift+A", "Turns the filter on or off, and clears an advanced filter."
+    AddMenuRow c, 2, "Filter by Selected Cells", "FilterBySelectedValue", "Ctrl+Shift+Z", "Filters by the selected values. Press again to clear that column."
+    AddMenuRow c, 2, "Filter Out Selected Values", "FilterOutSelected", "Ctrl+Alt+Shift+Z", "Hides rows with the selected values. Nothing is deleted."
+    AddMenuRow c, 2, "Set Up Advanced Filter Criteria", "BuildCriteriaBlock", "Ctrl+Shift+R", "Makes the advanced filter criteria block under your list."
+    AddMenuRow c, 2, "Run Advanced Filter", "AdvancedFilter", "Ctrl+Shift+F", "Runs the advanced filter with the criteria block. Press again to clear."
+    AddMenuRow c, 2, "Advanced Filter Range", "ShowAdvancedFilterRange", "", "Shows the list and criteria ranges the advanced filter uses."
+    AddMenuRow c, 2, "Filter Coloured Rows", "FilterColouredRows", "Ctrl+Alt+P", "Shows every duplicate-coloured row at once, whatever the colours."
+    AddMenuRow c, 2, "Filter All Coloured Cells", "FilterAllColoured", "Ctrl+Alt+Shift+P", "Shows every coloured cell, including colours you painted."
+    AddMenuRow c, 2, "Unhide All", "UnhideAll", "Ctrl+Shift+9", "Unhides all rows and columns, or only inside the selection."
+    AddMenuRow c, 3, "Fill Formula Down", "FillFormulaDown", "Ctrl+Shift+1", "Fills the formula down to the end of the table."
+    AddMenuRow c, 3, "Insert Index Column", "InsertIndexColumn", "Ctrl+Shift+2", "Inserts a No column (=ROW()-header row)."
+    AddMenuRow c, 3, "Fill Blanks From Above", "FillBlanksFromAbove", "Ctrl+Shift+4", "Fills blank cells with the value above, like after unmerging."
+    AddMenuRow c, 3, "Flash Fill", "FlashFillToEnd", "Ctrl+Alt+A", "Fills to the end of the table from a few examples (better Ctrl+E)."
+    AddMenuRow c, 3, "Pattern Fill", "AutoFillSeries", "Ctrl+Alt+Q", "Continues a pattern like 1,2 -> 3,4,5 or Mon,Tue -> Wed."
+    AddMenuRow c, 3, "Text to Columns - as Text", "TextToText", "Ctrl+Shift+I", "Converts the selected column to text."
+    AddMenuRow c, 3, "Text to Columns - as General", "TextToGeneral", "Ctrl+Shift+Y", "Turns numbers stored as text into real numbers."
+    AddMenuRow c, 3, "Remove Rows Above Header", "RemoveRowsAboveHeader", "Ctrl+Alt+E", "Removes title rows above the header."
+    AddMenuRow c, 3, "Make List", "MakeList", "Ctrl+Alt+L", "Turns selected values into one line like 'a', 'b', 'c' and copies it."
+    AddMenuRow c, 4, "Create PivotTable", "CreatePivot", "Ctrl+Shift+J", "Makes a PivotTable on a new sheet, range found for you."
+    AddMenuRow c, 4, "Classic PivotTable Layout", "ClassicPivotCleanup", "Ctrl+Shift+T", "Tabular layout, no subtotals (cannot be undone)."
+    AddMenuRow c, 4, "SUBTOTAL Sum", "SubtotalSum", "Ctrl+Shift+G", "Adds a sum of visible rows above the header."
+    AddMenuRow c, 4, "SUBTOTAL Count", "SubtotalCount", "Ctrl+Alt+G", "Adds a count of filled cells above the header; follows the filter."
+    AddMenuRow c, 4, "Column Headers to Rows", "Unpivot", "Ctrl+Alt+B", "Turns columns like Jan / Feb / Mar into one long list."
+    AddMenuRow c, 5, "Comma Format", "CommaFormat", "Ctrl+Shift+X", "Adds thousand separators. Change the look in Settings."
+    AddMenuRow c, 5, "Table Borders", "TableBorders", "Ctrl+Shift+U", "Bold header and vertical lines for the table."
+    AddMenuRow c, 5, "Clear Cell Fill", "ClearFillColor", "Ctrl+Shift+C", "Clears the fill colour of the selected range."
+    AddMenuRow c, 5, "AutoFit Rows / Columns", "AutoFitRowsCols", "Ctrl+Shift+W", "Fits row heights and column widths to the content."
+    AddMenuRow c, 5, "Format Brush", "FormatBrush", "Ctrl+Alt+X", "One key copies a format, the next press pastes it."
+    AddMenuRow c, 5, "Center Align / Default", "ToggleCenterAlign", "Ctrl+Alt+Z", "Switches between centred and default alignment."
+    AddMenuRow c, 5, "Center Across Selection", "CenterAcrossSelection", "Ctrl+Alt+S", "Centres text across cells without merging."
+    AddMenuRow c, 6, "Select to End of Table", "SelectToEnd", "Ctrl+Shift+3", "Selects to the end of the table, skipping blanks."
+    AddMenuRow c, 6, "Freeze / Unfreeze Header", "FreezeHeaderRow", "Ctrl+Shift+S", "Finds the header row and freezes it."
+    AddMenuRow c, 6, "Tidy All Sheets", "TidyAllSheets", "Ctrl+Shift+H", "Puts every sheet at A1 and 100% zoom."
+    AddMenuRow c, 6, "Headers of Every Sheet (new)", "SheetHeaders", "Ctrl+Shift+B", "Lists headers on a new sheet: side by side (compare sheets) or detailed (column, first value, type). Other sheets untouched."
+    AddMenuRow c, 6, "Export Sheet as Text", "ExportSheetAsText", "Ctrl+Shift+E", "Saves the sheet as a text file (for txt -> dat)."
+    AddMenuRow c, 6, "Open New Window", "OpenNewWindow", "Ctrl+Shift+O", "Opens the same file in a second window."
+    AddMenuRow c, 6, "Copy to New Workbook", "CopyToNewWorkbook", "Ctrl+Shift+Q", "Copies this sheet to a new workbook."
+    AddMenuRow c, 6, "Copy File Path", "CopyFilePath", "Ctrl+Shift+N", "Copies the full file path to the clipboard."
+    AddMenuRow c, 6, "Set Password", "SetPassword", "Ctrl+Shift+P", "Sets an open password (default 1234)."
+    AddMenuRow c, 7, "Paste / Remove Shortcut List", "CheatSheet", "Ctrl+Shift+K", "Pastes or removes the shortcut list on the sheet."
+    AddMenuRow c, 7, AskOnCloseCaption(), "ToggleAskOnClose", "", "Turns the password check when closing a saved file on or off."
+    AddMenuRow c, 7, "Change default password (now : " & ReadDefaultPassword() & ")", "ChangeDefaultPassword", "", "Changes the default password used by Set Password."
+    AddMenuRow c, 7, "Comma format look :  " & CommaFormatOneLine(), "CommaFormatMenu", "", "Chooses how Comma Format shows negatives and zero."
+    AddMenuRow c, 7, "Clear Most-Used Record", "ClearUsageLog", "", "Deletes the use counts (total and menu) kept on this PC. Other settings stay."
+    AddMenuRow c, 7, "Reset Settings", "ResetSettings", "", "Resets Work Tools settings (run before distributing)."
+    AddMenuRow c, 7, "Restart Work Tools", "WorkTools_Restart", "", "Registers the shortcuts again. Use it when a key stops working."
+    AddMenuRow c, 7, "Diagnostics / Version", "WorkTools_Diagnostics", "", "Shows the version and install status."
+    Set MenuItems = c
+End Function
+
+Private Sub AddMenuRow(ByVal c As Collection, ByVal cat As Long, ByVal caption2 As String, _
+                       ByVal macro As String, ByVal keyText As String, ByVal desc As String)
+    c.Add Array(cat, caption2, macro, keyText, desc, UseCount(macro), MenuUseCount(macro))
+End Sub
+
+'--- the n tools used most on this PC (Help & Settings left out) ---
+Private Function MostUsed(ByVal items As Collection, ByVal n As Long) As Collection
+    Dim res As New Collection
+    Dim cnt() As Long
+    Dim i As Long, k As Long, best As Long
+    Dim it As Variant
+
+    On Error Resume Next
+    ReDim cnt(1 To items.Count)
+    For i = 1 To items.Count
+        it = items(i)
+        If CLng(it(0)) <= 6 Then cnt(i) = CLng(it(6))
+    Next i
+    For k = 1 To n
+        best = 0
+        For i = 1 To items.Count
+            If cnt(i) > 0 Then
+                If best = 0 Then
+                    best = i
+                ElseIf cnt(i) > cnt(best) Then
+                    best = i
+                End If
+            End If
+        Next i
+        If best = 0 Then Exit For
+        res.Add best
+        cnt(best) = 0
+    Next k
+    Err.Clear
+    Set MostUsed = res
+End Function
+
+Private Function MenuUseCount(ByVal macro As String) As Long
+    On Error Resume Next
+    MenuUseCount = CLng(GetSetting(USAGE_APP, "MenuCount", macro, "0"))
+    Err.Clear
+End Function
+
+'--- +1 only when run from the menu (Ctrl+Shift+M): drives the 'Most used from the menu' list ---
+Private Sub LogMenuUse(ByVal macro As String)
+    On Error Resume Next
+    SaveSetting USAGE_APP, "MenuCount", macro, CStr(MenuUseCount(macro) + 1)
+    Err.Clear
+End Sub
+
+Private Function UseCount(ByVal macro As String) As Long
+    On Error Resume Next
+    UseCount = CLng(GetSetting(USAGE_APP, "UseCount", macro, "0"))
+    Err.Clear
+End Function
+
+'--- +1 in this PC's registry each time a tool runs (silently skipped if blocked) ---
+Public Sub ClearUsageLog()
+    If MsgBox("Clear the most-used record (use counts on this PC)?" & vbCrLf & vbCrLf & _
+              "Other settings and files are not touched.", vbOKCancel + vbQuestion, "Clear Most-Used Record") = vbCancel Then Exit Sub
+    On Error Resume Next
+    DeleteSetting USAGE_APP, "UseCount": DeleteSetting USAGE_APP, "MenuCount"
+    Err.Clear
+    On Error GoTo 0
+    Application.StatusBar = "The most-used record was cleared."
+    ScheduleStatusClear
+End Sub
+
+Private Sub LogUse(ByVal macro As String)
+    On Error Resume Next
+    SaveSetting USAGE_APP, "UseCount", macro, CStr(UseCount(macro) + 1)
+    Err.Clear
+End Sub
+
+'--- old popup menu (shown if the new menu window fails) ---
+Public Sub MacroLauncherPopup()
     Dim cb As CommandBar
 
     On Error Resume Next
@@ -1583,7 +1764,7 @@ Public Sub MacroLauncher()
     AddMenuItem cb, "Highlight Duplicate Rows", "HighlightDuplicateRows", "Ctrl+Shift+D"
     AddMenuItem cb, "Find Duplicates by Column (highlight ， number ， extract)", "ColumnDuplicates", "Ctrl+Shift+V"
     AddMenuItem cb, "Compare Two Columns (between lists ， within each row)", "CompareTwoColumns", "Ctrl+Alt+D"
-    AddMenuItem cb, "Multi VLOOKUP (group and spread out)", "MultiLookup", "Ctrl+Shift+L"
+    AddMenuItem cb, "One Row per Key (for VLOOKUP)", "MultiLookup", "Ctrl+Shift+L"
     AddMenuItem cb, "Column Headers to Row Data (unpivot)", "Unpivot", "Ctrl+Alt+B"
     AddMenuItem cb, "Clear Cell Fill (select a range first)", "ClearFillColor", "Ctrl+Shift+C"
 
@@ -1901,6 +2082,7 @@ Public Sub ToggleAutoFilter()
     Dim autoBtn As Boolean
     Dim isOn As Boolean
 
+    LogUse "ToggleAutoFilter"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Filter"
@@ -1992,6 +2174,7 @@ Public Sub FreezeHeaderRow()
     Dim headerRow As Long
     Dim undoCell As Range
 
+    LogUse "FreezeHeaderRow"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Freeze Header Row"
@@ -2048,10 +2231,14 @@ End Sub
 '   select several cells across and each column gets its own.
 '------------------------------------------------------------
 Public Sub SubtotalSum()
+    LogUse "SubtotalSum"
+
     SubtotalCore 9, "SUBTOTAL Sum", False, "Ctrl+Shift+G"
 End Sub
 
 Public Sub SubtotalCount()
+    LogUse "SubtotalCount"
+
     SubtotalCore 3, "SUBTOTAL Count", True, "Ctrl+Alt+G"
 End Sub
 
@@ -2408,6 +2595,7 @@ Public Sub FilterBySelectedValue()
     Dim keyArr As Variant
     Dim errNo As Long, errDesc As String
 
+    LogUse "FilterBySelectedValue"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Filter by Selected Value"
@@ -2767,7 +2955,8 @@ Private Function CheatSheetText() As String
     s = s & "Ctrl+Alt+S      Center Across Selection  (centered without merging)" & vbLf
     s = s & "Ctrl+Shift+W    AutoFit rows and columns" & vbLf
     s = s & "Ctrl+Shift+S    Freeze / unfreeze header row  (header detected for you)" & vbLf
-    s = s & "Ctrl+Shift+H    Tidy All Sheets  (every sheet to A1, zoom 100%)" & vbLf & vbLf
+    s = s & "Ctrl+Shift+H    Tidy All Sheets  (every sheet to A1, zoom 100%)" & vbLf
+    s = s & "Ctrl+Shift+B    Headers of Every Sheet  (side by side / detailed: column, first value, type)" & vbLf & vbLf
     s = s & "[ Fill & Select ]" & vbLf
     s = s & "Ctrl+Alt+A      Flash Fill  (like Ctrl+E, but to the end of the table with no range)" & vbLf
     s = s & "Ctrl+Alt+Q      Pattern Fill  (1,2,3 / Mon,Tue,Wed to the end of the table)" & vbLf
@@ -2783,7 +2972,8 @@ Private Function CheatSheetText() As String
     s = s & "Ctrl+Shift+T    Classic PivotTable cleanup  (removes subtotals, cannot be undone)" & vbLf
     s = s & "Ctrl+Shift+D    Highlight Duplicate Rows  (Ctrl-click cells to compare values instead)" & vbLf
     s = s & "Ctrl+Shift+V    Find Duplicates by Column  (pick columns, then highlight ， number ， extract)" & vbLf
-    s = s & "Ctrl+Shift+L    Multi VLOOKUP  (group matching values and spread them out)" & vbLf
+    s = s & "                Columns next to each other: D.  Columns apart: V." & vbLf
+    s = s & "Ctrl+Shift+L    One Row per Key (for VLOOKUP)  (puts every row of a key side by side)" & vbLf
     s = s & "Ctrl+Alt+D      Compare Two Columns  (between lists ， within each row)" & vbLf
     s = s & "Ctrl+Alt+B      Column Headers to Row Data  (Jan Feb Mar columns -> one column)" & vbLf
     s = s & "Ctrl+Shift+C    Clear Cell Fill  (removes fill color in the selection)" & vbLf
@@ -2842,10 +3032,14 @@ End Sub
 '   several columns can be done at once.
 '------------------------------------------------------------
 Public Sub TextToGeneral()
+    LogUse "TextToGeneral"
+
     SplitText xlGeneralFormat, "General"
 End Sub
 
 Public Sub TextToText()
+    LogUse "TextToText"
+
     SplitText xlTextFormat, "Text"
 End Sub
 
@@ -3231,6 +3425,7 @@ Public Sub OpenNewWindow()
     Dim windowCount As Long
     Dim errNo As Long, errDesc As String
 
+    LogUse "OpenNewWindow"
     If ActiveWorkbook Is Nothing Then
         MsgBox "Please open a file first.", vbExclamation, "Open New Window"
         Exit Sub
@@ -3274,6 +3469,7 @@ Public Sub CreatePivot()
     Dim oldCalc As Long
     Dim errNo As Long, errDesc As String
 
+    LogUse "CreatePivot"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Create PivotTable"
@@ -3400,6 +3596,11 @@ Public Sub ResetSettings()
     WriteSetting "cmaZero", "D"
     WriteSetting "cmaPlus", "N"
     WriteSetting "cmaPColor", "K"
+    WriteSetting "hdrMode", "S"
+    On Error Resume Next
+    DeleteSetting USAGE_APP, "UseCount": DeleteSetting USAGE_APP, "MenuCount"
+    Err.Clear
+    On Error GoTo 0
 
     ' remove the shortcut-list shape from every open sheet
     On Error Resume Next
@@ -3438,6 +3639,7 @@ Public Sub TableBorders()
     Dim oldScreen As Boolean
     Dim errNo As Long, errDesc As String
 
+    LogUse "TableBorders"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Table Borders"
@@ -3620,7 +3822,7 @@ Public Sub UndoTableBorders()
 End Sub
 
 '--- kept so the cleared cell fill can be undone ---
-Private Sub SaveFillColors(ByVal rg As Range)
+Private Sub SaveFillColors(ByVal rg As Range, Optional ByVal maxCells As Long = 50000)
     Dim ar As Range
     Dim cel As Range
     Dim i As Long, n As Long
@@ -3628,7 +3830,8 @@ Private Sub SaveFillColors(ByVal rg As Range)
 
     mBgOn = False
     If rg Is Nothing Then Exit Sub
-    If rg.Cells.CountLarge > 50000 Then Exit Sub
+    Set mBgRng = Nothing
+    If maxCells > 0 And rg.Cells.CountLarge > maxCells Then Exit Sub
 
     On Error GoTo Fail
     n = 0
@@ -3652,6 +3855,7 @@ Private Sub SaveFillColors(ByVal rg As Range)
     mBgWb = rg.Worksheet.Parent.Name
     mBgWs = rg.Worksheet.Name
     mBgAddr = rg.Address
+    Set mBgRng = rg
     mBgColor = vC
     mBgIndex = vI
     mBgOn = True
@@ -3679,7 +3883,11 @@ Public Sub UndoFillColors()
     On Error Resume Next
     Application.ScreenUpdating = False
 
-    Set rng = Application.Workbooks(mBgWb).Worksheets(mBgWs).Range(mBgAddr)
+    If Not mBgRng Is Nothing Then
+        Set rng = mBgRng
+    Else
+        Set rng = Application.Workbooks(mBgWb).Worksheets(mBgWs).Range(mBgAddr)
+    End If
 
     i = 0
     For Each ar In rng.Areas
@@ -3695,6 +3903,7 @@ Public Sub UndoFillColors()
 
     mBgOn = False
     mBgAddr = ""
+    Set mBgRng = Nothing
     Err.Clear
     Application.ScreenUpdating = oldScreen
     On Error GoTo 0
@@ -3758,6 +3967,7 @@ Private Sub FindDuplicateValues(ByVal rng As Range)
     Dim checked As Long, paintedCount As Long
     Dim oldScreen As Boolean
     Dim errNo As Long, errDesc As String
+    Dim progTotal As Double, progDone As Double
 
     If rng Is Nothing Then Exit Sub
 
@@ -3772,10 +3982,13 @@ Private Sub FindDuplicateValues(ByVal rng As Range)
         Exit Sub
     End If
     If checked > 50000 Then
-        MsgBox "Too many cells selected. (" & Format$(checked, "#,##0") & " cells)" & vbCrLf & _
-               "Please narrow it to 50,000 cells or fewer.", vbExclamation, "Find Duplicate Values"
-        Exit Sub
+        If MsgBox(Format$(checked, "#,##0") & " cells may take a while. Continue?" & vbCrLf & vbCrLf & _
+                  "Progress is shown in the status bar at the bottom left." & vbCrLf & _
+                  "Press Esc to stop.", vbYesNo + vbQuestion, "Find Duplicate Values") <> vbYes Then Exit Sub
     End If
+    progTotal = checked * 2
+    progDone = 0
+    Application.EnableCancelKey = xlErrorHandler
 
     oldScreen = Application.ScreenUpdating
     On Error GoTo Fail
@@ -3791,6 +4004,8 @@ Private Sub FindDuplicateValues(ByVal rng As Range)
     ' pass 1 : count per value
     For Each ar In rng.Areas
         For Each cel In ar.Cells
+            progDone = progDone + 1
+            If progDone Mod 2000 = 0 Then Application.StatusBar = "Finding duplicate values...  " & Format$(progDone / progTotal, "0%") & "   (press Esc to stop)"
             key = CStr(cel.Value)
             If Len(key) > 0 Then
                 If dic.Exists(key) Then
@@ -3803,11 +4018,13 @@ Private Sub FindDuplicateValues(ByVal rng As Range)
     Next ar
 
     ' kept so it can be undone
-    SaveFillColors rng
+    SaveFillColors rng, 0
 
     ' pass 2 : a color per group for values appearing twice or more
     For Each ar In rng.Areas
         For Each cel In ar.Cells
+            progDone = progDone + 1
+            If progDone Mod 2000 = 0 Then Application.StatusBar = "Finding duplicate values...  " & Format$(progDone / progTotal, "0%") & "   (press Esc to stop)"
             key = CStr(cel.Value)
             If Len(key) > 0 Then
                 If dic(key) >= 2 Then
@@ -3822,6 +4039,8 @@ Private Sub FindDuplicateValues(ByVal rng As Range)
         Next cel
     Next ar
 
+    Application.EnableCancelKey = xlInterrupt
+    Application.StatusBar = False
     Application.ScreenUpdating = oldScreen
 
     If paintedCount > 0 And mBgOn Then
@@ -3848,7 +4067,25 @@ Private Sub FindDuplicateValues(ByVal rng As Range)
 Fail:
     errNo = Err.Number
     errDesc = Err.Description
+    Application.EnableCancelKey = xlInterrupt
+    Application.StatusBar = False
     Application.ScreenUpdating = oldScreen
+    If errNo = 18 Then
+        If paintedCount > 0 And mBgOn Then
+            If MsgBox("Stopped. (" & Format$(paintedCount, "#,##0") & " cells coloured)" & vbCrLf & vbCrLf & _
+                      "Undo the colours added so far?", vbYesNo + vbQuestion, "Find Duplicate Values") = vbYes Then
+                UndoFillColors
+            Else
+                On Error Resume Next
+                Application.OnUndo "Undo Find Duplicate Values", MacroPrefix() & "UndoFillColors"
+                Err.Clear
+            End If
+        Else
+            Application.StatusBar = "Find Duplicate Values stopped."
+            ScheduleStatusClear
+        End If
+        Exit Sub
+    End If
     MsgBox "No duplicate values were found." & vbCrLf & _
            "Error " & errNo & ": " & errDesc, vbExclamation, "Find Duplicate Values"
 End Sub
@@ -3863,6 +4100,7 @@ Public Sub ColumnDuplicates()
     Dim ws As Worksheet
     Dim data As Range
 
+    LogUse "ColumnDuplicates"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Find Duplicates by Column"
@@ -4736,6 +4974,7 @@ Public Sub FillFormulaDown()
     Dim oldCalc As Long
     Dim errNo As Long, errDesc As String
 
+    LogUse "FillFormulaDown"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Fill Formula Down"
@@ -4889,6 +5128,7 @@ Public Sub InsertIndexColumn()
     Dim oldCalc As Long
     Dim errNo As Long, errDesc As String
 
+    LogUse "InsertIndexColumn"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Insert Index Column"
@@ -5006,6 +5246,7 @@ Public Sub FindByValue()
     Dim oldScreen As Boolean
     Dim errNo As Long, errDesc As String
 
+    LogUse "FindByValue"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Find by Value"
@@ -5087,9 +5328,10 @@ Public Sub MultiLookup()
     Dim ws As Worksheet
     Dim data As Range
 
+    LogUse "MultiLookup"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
-        MsgBox "Please run this on a worksheet.", vbExclamation, "Multi VLOOKUP"
+        MsgBox "Please run this on a worksheet.", vbExclamation, "One Row per Key (for VLOOKUP)"
         Exit Sub
     End If
     Set ws = ActiveSheet
@@ -5139,7 +5381,7 @@ Private Sub MultiLookupMenu(ByVal data As Range)
         If mLkVal(i) Then valCount2 = valCount2 + 1
     Next i
 
-    AddMenuTitle cb, "Multi VLOOKUP  -  group matching values and spread them out"
+    AddMenuTitle cb, "One Row per Key (for VLOOKUP)  -  every row of a key side by side"
 
     '--- (1) the key to group by ---
     Set btn = cb.Controls.Add(Type:=msoControlButton)
@@ -5204,7 +5446,7 @@ Private Sub MultiLookupMenu(ByVal data As Range)
     Exit Sub
 Fail:
     MsgBox "Could not show the menu." & vbCrLf & _
-           "Error " & Err.Number & ": " & Err.Description, vbExclamation, "Multi VLOOKUP"
+           "Error " & Err.Number & ": " & Err.Description, vbExclamation, "One Row per Key (for VLOOKUP)"
 End Sub
 
 Private Function ColumnLabel(ByVal rg As Range, ByVal i As Long) As String
@@ -5284,7 +5526,7 @@ Public Sub RunMultiLookup()
 
     If rowCnt > 20000 Then
         If MsgBox(Format$(rowCnt - 1, "#,##0") & " rows will be processed. This may take a while." & vbCrLf & _
-                  "Do you want to continue?", vbOKCancel + vbQuestion, "Multi VLOOKUP") = vbCancel Then Exit Sub
+                  "Do you want to continue?", vbOKCancel + vbQuestion, "One Row per Key (for VLOOKUP)") = vbCancel Then Exit Sub
     End If
 
     ' the list of value columns
@@ -5332,7 +5574,7 @@ Public Sub RunMultiLookup()
     Next r
 
     If maxPerKey < 1 Then
-        MsgBox "There is no data to process.", vbExclamation, "Multi VLOOKUP"
+        MsgBox "There is no data to process.", vbExclamation, "One Row per Key (for VLOOKUP)"
         Exit Sub
     End If
 
@@ -5341,7 +5583,7 @@ Public Sub RunMultiLookup()
     If needCols > 200 Then
         MsgBox "Columns needed: " & needCols & ", which is too many." & vbCrLf & _
                "Up to " & maxPerKey & " rows." & vbCrLf & _
-               "Please pick fewer value columns.", vbExclamation, "Multi VLOOKUP"
+               "Please pick fewer value columns.", vbExclamation, "One Row per Key (for VLOOKUP)"
         Exit Sub
     End If
 
@@ -5357,7 +5599,7 @@ Public Sub RunMultiLookup()
     If mLkFormula Then
         If MsgBox("Formulas make the file heavier and can slow Excel down." & vbCrLf & _
                   "Saving the file first is recommended." & vbCrLf & vbCrLf & _
-                  "Do you want to continue?", vbOKCancel + vbExclamation, "Multi VLOOKUP") = vbCancel Then Exit Sub
+                  "Do you want to continue?", vbOKCancel + vbExclamation, "One Row per Key (for VLOOKUP)") = vbCancel Then Exit Sub
     End If
 
     If hasRight Then
@@ -5365,7 +5607,7 @@ Public Sub RunMultiLookup()
                   " empty column" & needCols & "Insert that many columns and fill?" & vbCrLf & vbCrLf & _
                   "Existing data will shift to the right." & vbCrLf & _
                   "You can undo this with Ctrl+Z.", _
-                  vbOKCancel + vbQuestion, "Multi VLOOKUP") = vbCancel Then Exit Sub
+                  vbOKCancel + vbQuestion, "One Row per Key (for VLOOKUP)") = vbCancel Then Exit Sub
         inserted = True
     End If
 
@@ -5444,9 +5686,9 @@ Public Sub RunMultiLookup()
 
     On Error Resume Next
     If inserted Then
-        Application.OnUndo "Undo Multi VLOOKUP", MacroPrefix() & "UndoInsertedColumns"
+        Application.OnUndo "Undo One Row per Key (for VLOOKUP)", MacroPrefix() & "UndoInsertedColumns"
     Else
-        Application.OnUndo "Undo Multi VLOOKUP", MacroPrefix() & "UndoCriteriaBlock"
+        Application.OnUndo "Undo One Row per Key (for VLOOKUP)", MacroPrefix() & "UndoCriteriaBlock"
     End If
     Err.Clear
     On Error GoTo Fail
@@ -5456,7 +5698,7 @@ Public Sub RunMultiLookup()
            IIf(mLkDedup, "  (each combination once)", "  (duplicates included)") & vbCrLf & _
            "Columns created : " & needCols & "" & vbCrLf & _
            "Inserted as : " & IIf(mLkFormula, "formulas", "Value") & vbCrLf & vbCrLf & _
-           "You can undo this with Ctrl+Z.", vbInformation, "Multi VLOOKUP"
+           "You can undo this with Ctrl+Z.", vbInformation, "One Row per Key (for VLOOKUP)"
     Exit Sub
 
 Fail:
@@ -5468,7 +5710,7 @@ Fail:
     Err.Clear
     On Error GoTo 0
     MsgBox "Could not run the lookup." & vbCrLf & _
-           "Error " & errNo & ": " & errDesc, vbExclamation, "Multi VLOOKUP"
+           "Error " & errNo & ": " & errDesc, vbExclamation, "One Row per Key (for VLOOKUP)"
 End Sub
 
 '--- the key string for one row ---
@@ -5594,6 +5836,7 @@ Public Sub SelectToEnd()
     Dim endRow As Long
     Dim errNo As Long, errDesc As String
 
+    LogUse "SelectToEnd"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then Exit Sub
     Set ws = ActiveSheet
@@ -5956,7 +6199,7 @@ Public Sub MultiLookupToNewSheet()
     End If
 
     If visibleCount < 1 Then
-        MsgBox "There are no visible data rows.", vbExclamation, "Multi VLOOKUP"
+        MsgBox "There are no visible data rows.", vbExclamation, "One Row per Key (for VLOOKUP)"
         Exit Sub
     End If
 
@@ -6013,7 +6256,7 @@ Public Sub MultiLookupToNewSheet()
         Application.ScreenUpdating = oldScreen
         MsgBox "Too many columns are needed." & vbCrLf & _
                "Up to " & maxPerKey & " of them." & vbCrLf & _
-               "Please pick fewer value columns.", vbExclamation, "Multi VLOOKUP"
+               "Please pick fewer value columns.", vbExclamation, "One Row per Key (for VLOOKUP)"
         Exit Sub
     End If
 
@@ -6080,7 +6323,7 @@ Public Sub MultiLookupToNewSheet()
     On Error GoTo Fail
 
     With newSheet.Range("A1")
-        .Value = "Multi VLOOKUP  |  source : " & ws.Name & "!" & data.Address(False, False) & _
+        .Value = "One Row per Key (for VLOOKUP)  |  source : " & ws.Name & "!" & data.Address(False, False) & _
                  "  |  keys " & keyCount & " / value " & valCount & _
                  IIf(mLkDedup, "  |  each combination once", "  |  duplicates included")
         .Font.Size = 9
@@ -6119,7 +6362,7 @@ Public Sub MultiLookupToNewSheet()
            IIf(mLkDedup, "  (each combination once)", "  (duplicates included)") & vbCrLf & _
            "Source : " & ws.Name & "!" & data.Address(False, False) & _
            IIf(visibleCount < rowCnt - 1, "  (visible " & visibleCount & " rows only)", ""), _
-           vbInformation, "Multi VLOOKUP"
+           vbInformation, "One Row per Key (for VLOOKUP)"
     Exit Sub
 
 Fail:
@@ -6127,7 +6370,7 @@ Fail:
     errDesc = Err.Description
     Application.ScreenUpdating = oldScreen
     MsgBox "Could not create it." & vbCrLf & _
-           "Error " & errNo & ": " & errDesc, vbExclamation, "Multi VLOOKUP"
+           "Error " & errNo & ": " & errDesc, vbExclamation, "One Row per Key (for VLOOKUP)"
 End Sub
 
 '--- lookup key / value toggle wrappers ---
@@ -6512,6 +6755,7 @@ Public Sub Unpivot()
     Dim ws As Worksheet
     Dim data As Range
 
+    LogUse "Unpivot"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Column Headers to Row Data"
@@ -7372,6 +7616,7 @@ Public Sub ToggleCenterAlign()
     Dim toCenter As Boolean
     Dim errNo As Long, errDesc As String
 
+    LogUse "ToggleCenterAlign"
     If TypeName(Selection) <> "Range" Then
         MsgBox "Please select a cell first.", vbExclamation, "Center Align"
         Exit Sub
@@ -7425,6 +7670,7 @@ Public Sub CenterAcrossSelection()
     Dim toAcross As Boolean
     Dim errNo As Long, errDesc As String
 
+    LogUse "CenterAcrossSelection"
     If TypeName(Selection) <> "Range" Then
         MsgBox "Please select a cell first.", vbExclamation, "Center Across Selection"
         Exit Sub
@@ -7547,6 +7793,7 @@ Public Sub FillBlanksFromAbove()
     Dim oldScreen As Boolean, oldCalc As Long
     Dim errNo As Long, errDesc As String
 
+    LogUse "FillBlanksFromAbove"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then Exit Sub
     Set ws = ActiveSheet
@@ -7650,6 +7897,7 @@ Public Sub RemoveRowsAboveHeader()
     Dim i As Long
     Dim errNo As Long, errDesc As String
 
+    LogUse "RemoveRowsAboveHeader"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then Exit Sub
     Set ws = ActiveSheet
@@ -7738,6 +7986,7 @@ Public Sub CompareTwoColumns()
     Dim ws As Worksheet
     Dim data As Range
 
+    LogUse "CompareTwoColumns"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Compare Two Columns"
@@ -8521,6 +8770,7 @@ Public Sub AutoFillSeries()
     Dim oldCalc As Long
     Dim errNo As Long, errDesc As String
 
+    LogUse "AutoFillSeries"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Pattern Fill"
@@ -8749,6 +8999,7 @@ Public Sub FlashFillToEnd()
     Dim oldCalc As Long
     Dim errNo As Long, errDesc As String
 
+    LogUse "FlashFillToEnd"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Flash Fill"
@@ -8954,6 +9205,7 @@ Public Sub FormatBrush()
     Dim oldScreen As Boolean
     Dim errNo As Long, errDesc As String
 
+    LogUse "FormatBrush"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
         MsgBox "Please run this on a worksheet.", vbExclamation, "Format Brush"
@@ -9998,6 +10250,7 @@ Public Sub BuildCriteriaBlock()
     Dim title As String
     Dim box As Shape
 
+    LogUse "BuildCriteriaBlock"
     title = "Criteria Columns"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
@@ -10236,6 +10489,7 @@ Public Sub AdvancedFilter()
     Dim n As Long, how As Long
     Dim title As String
 
+    LogUse "AdvancedFilter"
     title = "Advanced Filter"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
@@ -10335,6 +10589,7 @@ Public Sub ShowAdvancedFilterRange()
     Dim how As Long
     Dim title As String
 
+    LogUse "ShowAdvancedFilterRange"
     title = "Advanced Filter Range"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
@@ -10463,6 +10718,7 @@ Public Sub FindByHeader()
     Dim txt As String
     Dim title As String
 
+    LogUse "FindByHeader"
     title = "Find by Header"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
@@ -10954,6 +11210,8 @@ End Function
 
 Public Sub MakeList()
     Dim title As String
+    LogUse "MakeList"
+
     title = "Make List"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(Selection) <> "Range" Then
@@ -11027,6 +11285,7 @@ Public Sub FilterOutSelected()
     Dim crit() As String, i As Long, k As Variant
     Dim hasBlank As Boolean, isOn As Boolean
 
+    LogUse "FilterOutSelected"
     title = "Filter Out Selected Values"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Or TypeName(Selection) <> "Range" Then
@@ -11163,6 +11422,7 @@ Public Sub UnhideAll()
     Dim hasF As Boolean, clearF As Boolean, nR As Long, nC As Long
     Dim c As Long, s As Long, vc As Long, prev As Long, scopeTx As String
 
+    LogUse "UnhideAll"
     title = "Unhide All"
     If ActiveWorkbook Is Nothing Then Exit Sub
     If TypeName(ActiveSheet) <> "Worksheet" Then
@@ -11342,6 +11602,8 @@ End Sub
 '   several columns picked = rows coloured in all of them. Again to clear.
 '------------------------------------------------------------
 Public Sub FilterColouredRows()
+    LogUse "FilterColouredRows"
+
     wtCFRun False
 End Sub
 
@@ -11349,6 +11611,8 @@ End Sub
 ' Filter All Coloured Cells (Ctrl+Alt+Shift+P) : duplicate colours and hand-picked fills alike
 '------------------------------------------------------------
 Public Sub FilterAllColoured()
+    LogUse "FilterAllColoured"
+
     wtCFRun True
 End Sub
 
@@ -11553,3 +11817,474 @@ Fail:
     MsgBox "Could not apply the filter." & vbCrLf & _
            "Error " & Err.Number & ": " & Err.Description, vbExclamation, title
 End Sub
+
+'============================================================
+'  Headers of Every Sheet (Ctrl+Shift+B, v1.2.4)
+'    Pick side by side / detailed (this sheet) / detailed (all sheets); the choice is remembered.
+'    The result goes on a new sheet; other sheets are untouched.
+'============================================================
+Public Sub SheetHeaders()
+    Dim wb As Workbook, ws As Worksheet, src As Worksheet, outWs As Worksheet
+    Dim hidN As Long, canThis As Boolean, withHidden As Boolean, mode As String, saved As String
+    Dim f As Object, ok As Boolean, allS As Boolean, pick As Range, got As Range
+    Dim r As Long, c As Long, hr As Long, mark As String, c1 As Long, c2 As Long, j As Long
+    Dim v As Variant, oldScreen As Boolean, sheetN As Long, msg As String
+
+    LogUse "SheetHeaders"
+    If ActiveWorkbook Is Nothing Then Exit Sub
+    Set wb = ActiveWorkbook
+    If wb.ProtectStructure Then
+        MsgBox "The workbook structure is protected, so a new sheet cannot be added.", vbExclamation, "Headers of Every Sheet"
+        Exit Sub
+    End If
+
+    For Each ws In wb.Worksheets
+        If ws.Visible <> xlSheetVisible Then hidN = hidN + 1
+    Next ws
+    canThis = (TypeName(ActiveSheet) = "Worksheet")
+    If canThis Then canThis = Not IsHeaderListSheet(ActiveSheet)
+
+    saved = ReadSetting("hdrMode", "S")
+    mode = saved
+
+    ' this sheet's header: a pre-selected range of 2+ cells, otherwise automatic
+    If canThis Then
+        Set src = ActiveSheet
+        If TypeName(Selection) = "Range" Then
+            If Selection.Areas.Count = 1 And Selection.Cells.CountLarge > 1 And Selection.Rows.Count <= 2 Then
+                If Selection.Worksheet Is src Then Set pick = Selection
+            End If
+        End If
+    End If
+
+    On Error GoTo NoForm
+    Set f = VBA.UserForms.Add("frmWtHdrOpt")
+    f.Setup mode, hidN, canThis
+    Do
+        If canThis Then f.SetRangeText RangeText(src, pick)
+        f.Show vbModal
+        If Not f.PickRequested Then Exit Do
+        Set got = Nothing
+        On Error Resume Next
+        Set got = Application.InputBox("Drag over the header cells." & vbCrLf & _
+            "If you pick 2 rows, the top row is used as the group.", _
+            "Headers of Every Sheet", Type:=8)
+        Err.Clear
+        On Error GoTo NoForm
+        If Not got Is Nothing Then
+            If Not got.Worksheet Is src Then
+                MsgBox "Please pick on the current sheet.", vbExclamation, "Headers of Every Sheet"
+            ElseIf got.Areas.Count > 1 Or got.Rows.Count > 2 Then
+                MsgBox "Pick one block of 1 or 2 rows.", vbExclamation, "Headers of Every Sheet"
+            Else
+                Set pick = got
+            End If
+        End If
+    Loop
+    ok = f.OK
+    mode = f.Mode
+    withHidden = f.WithHidden
+    Unload f
+    Set f = Nothing
+    GoTo Chosen
+NoForm:
+    Resume NoForm2
+NoForm2:
+    ' if the window fails, use the saved choice
+    On Error Resume Next
+    If Not f Is Nothing Then Unload f
+    Err.Clear
+    ok = True
+    If mode = "T" And Not canThis Then mode = "S"
+    withHidden = False
+Chosen:
+    On Error GoTo 0
+    If Not ok Then Exit Sub
+    If mode <> saved Then WriteSetting "hdrMode", mode
+    allS = (mode <> "T")
+
+    oldScreen = Application.ScreenUpdating
+    On Error GoTo Fail
+    Application.ScreenUpdating = False
+
+    If mode = "T" Then
+        Set src = ActiveSheet
+        Set outWs = NewHeaderSheet(wb, "Headers_" & Left$(src.Name, 22), Nothing)
+        hr = GuessHeaderRow(src, mark)
+        ThisSheetVertical outWs, src, hr, mark, pick
+        sheetN = 1
+    ElseIf mode = "A" Then
+        Set outWs = NewHeaderSheet(wb, "Headers", Nothing)
+        outWs.Range("A1:F1").Value = Array("Sheet", "Column", "Group", "Header", "First value", "Data type")
+        outWs.Range("A:D,F:F").NumberFormat = "@"
+        r = 2
+        For Each ws In wb.Worksheets
+            If ws Is outWs Then GoTo NextA
+            If IsHeaderListSheet(ws) Then GoTo NextA
+            If ws.Visible <> xlSheetVisible And Not withHidden Then GoTo NextA
+            hr = GuessHeaderRow(ws, mark)
+            r = WriteVerticalRows(outWs, r, ws, hr, True, Nothing)
+            sheetN = sheetN + 1
+            If r > outWs.Rows.Count - 20000 Then Exit For
+NextA:
+        Next ws
+        FormatVerticalTable outWs, 1, r - 1, 6, 3
+    Else
+        Set outWs = NewHeaderSheet(wb, "Headers", Nothing)
+        outWs.Cells.NumberFormat = "@"
+        c = 0
+        For Each ws In wb.Worksheets
+            If ws Is outWs Then GoTo NextS
+            If IsHeaderListSheet(ws) Then GoTo NextS
+            If ws.Visible <> xlSheetVisible And Not withHidden Then GoTo NextS
+            c = c + 1
+            If c > outWs.Columns.Count Then Exit For
+            outWs.Hyperlinks.Add Anchor:=outWs.Cells(1, c), Address:="", _
+                SubAddress:="'" & Replace(ws.Name, "'", "''") & "'!A1", _
+                TextToDisplay:=ws.Name & IIf(ws.Visible <> xlSheetVisible, " (hidden)", "")
+            hr = GuessHeaderRow(ws, mark)
+            If hr = 0 Then
+                outWs.Cells(2, c).Value = "(empty)"
+            Else
+                outWs.Cells(2, c).Value = hr & "" & mark
+                HeaderSpan ws, hr, c1, c2
+                If c1 > 0 Then
+                    If c2 - c1 + 1 > outWs.Rows.Count - 2 Then c2 = c1 + outWs.Rows.Count - 3
+                    v = ws.Range(ws.Cells(hr, c1), ws.Cells(hr, c2)).Value
+                    If Not IsArray(v) Then
+                        outWs.Cells(3, c).Value = CellText(v)
+                    Else
+                        For j = 1 To UBound(v, 2)
+                            outWs.Cells(2 + j, c).Value = CellText(v(1, j))
+                        Next j
+                    End If
+                End If
+            End If
+            sheetN = sheetN + 1
+NextS:
+        Next ws
+        FormatHeaderList outWs, 2, "A3"
+    End If
+
+    Application.ScreenUpdating = oldScreen
+    If allS Then
+        msg = "[" & outWs.Name & "] sheet: " & sheetN & " sheets listed."
+    Else
+        msg = "[" & outWs.Name & "] sheet: headers listed."
+    End If
+    Application.StatusBar = msg & "  Delete this sheet when you are done."
+    ScheduleStatusClear
+    Exit Sub
+
+Fail:
+    Application.ScreenUpdating = oldScreen
+    MsgBox "Could not list the headers." & vbCrLf & _
+           "Error " & Err.Number & ": " & Err.Description, vbExclamation, "Headers of Every Sheet"
+End Sub
+
+Private Sub ThisSheetVertical(ByVal outWs As Worksheet, ByVal src As Worksheet, ByVal hr As Long, ByVal mark As String, ByVal pick As Range)
+    Dim r As Long
+    outWs.Hyperlinks.Add Anchor:=outWs.Range("A1"), Address:="", _
+        SubAddress:="'" & Replace(src.Name, "'", "''") & "'!A1", TextToDisplay:=src.Name
+    If Not pick Is Nothing Then
+        outWs.Range("B1").Value = "Header " & RangeText(src, pick)
+    ElseIf hr = 0 Then
+        outWs.Range("B1").Value = "(empty)"
+        Exit Sub
+    Else
+        outWs.Range("B1").Value = "Header row " & hr & "" & mark
+    End If
+    outWs.Range("A3:E3").Value = Array("Column", "Group", "Header", "First value", "Data type")
+    outWs.Range("A:C,E:E").NumberFormat = "@"
+    r = WriteVerticalRows(outWs, 4, src, hr, False, pick)
+    FormatVerticalTable outWs, 3, r - 1, 5, 2
+End Sub
+
+'--- header range text for the window ---
+Private Function RangeText(ByVal src As Worksheet, ByVal pick As Range) As String
+    Dim hr As Long, mark As String, c1 As Long, c2 As Long, a As String
+    If Not pick Is Nothing Then
+        a = Split(pick.Cells(1, 1).Address(True, False), "$")(0) & "~" & Split(pick.Cells(1, pick.Columns.Count).Address(True, False), "$")(0)
+        If pick.Rows.Count = 2 Then
+            RangeText = "Rows " & pick.Row & "~" & (pick.Row + 1) & " " & a & " (picked ， top row = group)"
+        Else
+            RangeText = "Row " & pick.Row & " " & a & " (picked)"
+        End If
+        Exit Function
+    End If
+    hr = GuessHeaderRow(src, mark)
+    If hr = 0 Then RangeText = "(empty)": Exit Function
+    HeaderSpan src, hr, c1, c2
+    If c1 = 0 Then RangeText = "Row " & hr & "": Exit Function
+    RangeText = "Row " & hr & " " & Split(src.Cells(1, c1).Address(True, False), "$")(0) & "~" & Split(src.Cells(1, c2).Address(True, False), "$")(0) & " (auto)"
+End Function
+
+'--- write one row per header: [sheet] ， column ， header ， first value ， type; returns the next free row ---
+Private Function WriteVerticalRows(ByVal outWs As Worksheet, ByVal r As Long, ByVal src As Worksheet, _
+                                ByVal hr As Long, ByVal withSheet As Boolean, ByVal pick As Range) As Long
+    Dim c1 As Long, c2 As Long, j As Long, i As Long, lastR As Long, k As Long
+    Dim hv As Variant, blk As Range, bv As Variant, cel As Range, colTxt As String
+    Dim sheetTxt As String, grpRow As Long, gc As Range
+
+    k = IIf(withSheet, 1, 0)
+    If Not pick Is Nothing Then
+        hr = pick.Row + pick.Rows.Count - 1
+        If pick.Rows.Count = 2 Then grpRow = pick.Row
+    End If
+    sheetTxt = src.Name & IIf(src.Visible <> xlSheetVisible, " (hidden)", "")
+    If Not pick Is Nothing Then
+        c1 = pick.Column: c2 = pick.Column + pick.Columns.Count - 1
+    ElseIf hr > 0 Then
+        HeaderSpan src, hr, c1, c2
+    End If
+    If hr = 0 Or c1 = 0 Then
+        If withSheet Then
+            outWs.Hyperlinks.Add Anchor:=outWs.Cells(r, 1), Address:="", _
+                SubAddress:="'" & Replace(src.Name, "'", "''") & "'!A1", TextToDisplay:=sheetTxt
+            outWs.Cells(r, 4).Value = "(empty)"
+            r = r + 1
+        End If
+        WriteVerticalRows = r
+        Exit Function
+    End If
+
+    hv = src.Range(src.Cells(hr, c1), src.Cells(hr, c2)).Value
+    If Not IsArray(hv) Then
+        Dim one(1 To 1, 1 To 1) As Variant
+        one(1, 1) = hv: hv = one
+    End If
+    lastR = src.UsedRange.Row + src.UsedRange.Rows.Count - 1
+    If lastR > hr + 2000 Then lastR = hr + 2000
+    If lastR > hr Then
+        Set blk = src.Range(src.Cells(hr + 1, c1), src.Cells(lastR, c2))
+        bv = blk.Value
+        If Not IsArray(bv) Then
+            Dim one2(1 To 1, 1 To 1) As Variant
+            one2(1, 1) = bv: bv = one2
+        End If
+    End If
+
+    For j = 1 To c2 - c1 + 1
+        If withSheet Then
+            outWs.Hyperlinks.Add Anchor:=outWs.Cells(r, 1), Address:="", _
+                SubAddress:="'" & Replace(src.Name, "'", "''") & "'!" & src.Cells(hr, c1 + j - 1).Address(False, False), _
+                TextToDisplay:=sheetTxt
+        End If
+        colTxt = Split(src.Cells(1, c1 + j - 1).Address(True, False), "$")(0)
+        outWs.Cells(r, k + 1).Value = colTxt
+        ' group: top row of a 2-row pick, else only a merged cell right above
+        If grpRow > 0 Then
+            Set gc = src.Cells(grpRow, c1 + j - 1)
+            If gc.MergeCells Then Set gc = gc.MergeArea.Cells(1, 1)
+            outWs.Cells(r, k + 2).Value = CellText(gc.Value)
+        ElseIf hr > 1 Then
+            Set gc = src.Cells(hr - 1, c1 + j - 1)
+            If gc.MergeCells Then outWs.Cells(r, k + 2).Value = CellText(gc.MergeArea.Cells(1, 1).Value)
+        End If
+        outWs.Cells(r, k + 3).Value = IIf(IsEmpty(hv(1, j)), "(blank)", CellText(hv(1, j)))
+        Set cel = Nothing
+        If Not blk Is Nothing Then
+            For i = 1 To UBound(bv, 1)
+                If Not IsEmpty(bv(i, j)) Then
+                    If Not (VarType(bv(i, j)) = vbString And Len(bv(i, j)) = 0) Then Set cel = blk.Cells(i, j): Exit For
+                End If
+            Next i
+        End If
+        If cel Is Nothing Then
+            outWs.Cells(r, k + 5).Value = "(no value)"
+        Else
+            If IsError(cel.Value) Then
+                outWs.Cells(r, k + 4).NumberFormat = "@"
+                outWs.Cells(r, k + 4).Value = cel.Text
+            Else
+                outWs.Cells(r, k + 4).NumberFormat = cel.NumberFormat
+                outWs.Cells(r, k + 4).Value = cel.Value
+            End If
+            outWs.Cells(r, k + 5).Value = DataTypeText(cel)
+        End If
+        r = r + 1
+    Next j
+    WriteVerticalRows = r
+End Function
+
+Private Sub FormatVerticalTable(ByVal outWs As Worksheet, ByVal headRow As Long, ByVal lastRow As Long, _
+                     ByVal nCols As Long, ByVal grpCol As Long)
+    Dim i As Long
+    ' drop the group column when it is empty
+    If lastRow > headRow Then
+        If Application.WorksheetFunction.CountA(outWs.Range(outWs.Cells(headRow + 1, grpCol), outWs.Cells(lastRow, grpCol))) = 0 Then
+            outWs.Columns(grpCol).Delete
+            nCols = nCols - 1
+        End If
+    End If
+    With outWs
+        .Range(.Cells(headRow, 1), .Cells(headRow, nCols)).Font.Bold = True
+        .Range(.Cells(headRow, 1), .Cells(headRow, nCols)).Interior.Color = RGB(226, 239, 218)
+        .Range(.Cells(headRow, 1), .Cells(IIf(lastRow > headRow, lastRow, headRow), nCols)).Columns.AutoFit
+        For i = 1 To nCols
+            ' leave room for the filter button
+            If .Columns(i).ColumnWidth < 60 Then .Columns(i).ColumnWidth = .Columns(i).ColumnWidth + 2.5
+        Next i
+        If .Columns(nCols - 1).ColumnWidth > 24 Then .Columns(nCols - 1).ColumnWidth = 24
+        If .Columns(1).ColumnWidth > 30 Then .Columns(1).ColumnWidth = 30
+        If lastRow > headRow Then .Range(.Cells(headRow, 1), .Cells(lastRow, nCols)).AutoFilter
+        .Activate
+        .Cells(headRow + 1, 1).Select
+    End With
+    ActiveWindow.FreezePanes = False
+    ActiveWindow.FreezePanes = True
+    outWs.Range("A1").Select
+End Sub
+
+'--- describe the data type of a value ---
+Private Function DataTypeText(ByVal cel As Range) As String
+    Dim v As Variant, s As String, nf As String
+    v = cel.Value
+    If IsError(v) Then
+        s = "Error"
+    ElseIf VarType(v) = vbDate Then
+        s = "Date"
+    ElseIf VarType(v) = vbBoolean Then
+        s = "TRUE/FALSE"
+    ElseIf VarType(v) = vbString Then
+        If IsNumeric(v) Then s = "Text (number)" Else s = "Text"
+    Else
+        s = "Number"
+    End If
+    If cel.HasFormula Then s = "Formula ， " & s
+    DataTypeText = s
+End Function
+
+Private Function CellText(ByVal v As Variant) As String
+    If IsError(v) Then
+        CellText = "#ERR"
+    ElseIf IsEmpty(v) Then
+        CellText = ""
+    Else
+        CellText = CStr(v)
+    End If
+End Function
+
+'--- first and last filled column in the header row ---
+Private Sub HeaderSpan(ByVal ws As Worksheet, ByVal hr As Long, ByRef c1 As Long, ByRef c2 As Long)
+    Dim rr As Range, v As Variant, c As Long
+    c1 = 0: c2 = 0
+    Set rr = Intersect(ws.Rows(hr), ws.UsedRange)
+    If rr Is Nothing Then Exit Sub
+    v = rr.Value
+    If Not IsArray(v) Then
+        If Not IsEmpty(v) Then c1 = rr.Column: c2 = rr.Column
+        Exit Sub
+    End If
+    For c = 1 To UBound(v, 2)
+        If Not IsEmpty(v(1, c)) Then
+            If c1 = 0 Then c1 = rr.Column + c - 1
+            c2 = rr.Column + c - 1
+        End If
+    Next c
+End Sub
+
+'--- new result sheet (adds (2), (3)... if the name is taken) ---
+Private Function NewHeaderSheet(ByVal wb As Workbook, ByVal baseName As String, ByVal afterWs As Worksheet) As Worksheet
+    Dim nm As String, k As Long, ws As Worksheet, ch As Variant
+    For Each ch In Array(":", "\", "/", "?", "*", "[", "]")
+        baseName = Replace(baseName, ch, "")
+    Next ch
+    nm = baseName: k = 1
+    Do While SheetExists(wb, nm)
+        k = k + 1
+        nm = Left$(baseName, 26) & " (" & k & ")"
+    Loop
+    If afterWs Is Nothing Then
+        Set ws = wb.Worksheets.Add(Before:=wb.Sheets(1))
+    Else
+        Set ws = wb.Worksheets.Add(After:=afterWs)
+    End If
+    ws.Name = nm
+    On Error Resume Next
+    ws.CustomProperties.Add "wtHeaderList", "1"
+    Err.Clear
+    Set NewHeaderSheet = ws
+End Function
+
+'--- is this a header sheet made by this tool ---
+Private Function IsHeaderListSheet(ByVal ws As Worksheet) As Boolean
+    Dim p As Object
+    On Error Resume Next
+    For Each p In ws.CustomProperties
+        If p.Name = "wtHeaderList" Then IsHeaderListSheet = True: Exit Function
+    Next p
+    If CStr(ws.Range("A1").Value) = "Sheet" And CStr(ws.Range("B1").Value) = "Header row" Then IsHeaderListSheet = True
+End Function
+
+Private Sub FormatHeaderList(ByVal outWs As Worksheet, ByVal headRows As Long, ByVal freezeAt As String)
+    With outWs
+        .Range(.Rows(1), .Rows(headRows)).Font.Bold = True
+        .Range(.Rows(1), .Rows(headRows)).Interior.Color = RGB(226, 239, 218)
+        .Columns("A:B").AutoFit
+        .Activate
+        .Range(freezeAt).Select
+    End With
+    ActiveWindow.FreezePanes = False
+    ActiveWindow.FreezePanes = True
+    outWs.Range("A1").Select
+End Sub
+
+'--- guess the header row: filter -> table -> first mostly-text row (skips SUBTOTAL / number rows and title lines) ---
+Private Function GuessHeaderRow(ByVal ws As Worksheet, ByRef mark As String) As Long
+    Dim ur As Range, rr As Range, v As Variant, f As Variant
+    Dim r As Long, lastR As Long, c As Long, n As Long, maxN As Long, firstR As Long
+    Dim txt As Long, num As Long, hasSub As Boolean
+
+    mark = ""
+    On Error Resume Next
+    If ws.AutoFilterMode Then
+        GuessHeaderRow = ws.AutoFilter.Range.Row
+        If GuessHeaderRow > 0 Then mark = " (filter)": Exit Function
+    End If
+    If ws.ListObjects.Count > 0 Then
+        GuessHeaderRow = ws.ListObjects(1).HeaderRowRange.Row
+        If GuessHeaderRow > 0 Then mark = " (table)": Exit Function
+    End If
+    Err.Clear
+    On Error GoTo Fail
+
+    Set ur = ws.UsedRange
+    If Application.WorksheetFunction.CountA(ur) = 0 Then Exit Function
+    lastR = ur.Row + IIf(ur.Rows.Count > 30, 30, ur.Rows.Count) - 1
+    For r = ur.Row To lastR
+        n = Application.WorksheetFunction.CountA(Intersect(ws.Rows(r), ur))
+        If n > maxN Then maxN = n
+        If firstR = 0 And n > 0 Then firstR = r
+    Next r
+
+    For r = ur.Row To lastR
+        Set rr = Intersect(ws.Rows(r), ur)
+        n = Application.WorksheetFunction.CountA(rr)
+        If n > 0 And n * 2 >= maxN Then
+            v = rr.Value: f = rr.Formula
+            txt = 0: num = 0: hasSub = False
+            If IsArray(v) Then
+                For c = 1 To UBound(v, 2)
+                    If InStr(1, UCase$(CStr(f(1, c))), "SUBTOTAL(") > 0 Or InStr(1, UCase$(CStr(f(1, c))), "AGGREGATE(") > 0 Then hasSub = True
+                    If IsError(v(1, c)) Then
+                        num = num + 1
+                    ElseIf VarType(v(1, c)) = vbString Then
+                        If Len(v(1, c)) > 0 Then txt = txt + 1
+                    ElseIf Not IsEmpty(v(1, c)) Then
+                        num = num + 1
+                    End If
+                Next c
+            ElseIf VarType(v) = vbString Then
+                txt = 1
+            End If
+            If Not hasSub And txt > 0 And txt >= num Then GuessHeaderRow = r: Exit Function
+        End If
+    Next r
+    GuessHeaderRow = firstR
+    If firstR > 0 Then mark = " (guess)"
+    Exit Function
+Fail:
+    GuessHeaderRow = firstR
+    If firstR > 0 Then mark = " (guess)"
+End Function
