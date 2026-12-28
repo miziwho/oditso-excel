@@ -135,7 +135,12 @@ On top of these, **closing a saved file with no open password asks whether to se
 - On many keyboard layouts the **right Alt is AltGr**, which the layout may use for accented
   characters. Use the **left Alt** for the `Ctrl+Alt` shortcuts.
 - Settings (comma format look · ask on close · default password) live inside `PERSONAL.XLSB`.
-  Nothing is written to the registry, so moving that one file takes the settings with it.
+  Moving that one file takes the settings with it.
+- From v1.2.4, use counts per tool (numbers only) are kept in your own part of this PC's registry:
+  `HKEY_CURRENT_USER\Software\VB and VBA Program Settings\WorkTools`.
+  This is where Excel VBA keeps settings, so no admin rights are needed. Nothing is sent anywhere.
+  To clear them: `Ctrl+Shift+M` → Help & Settings → Clear Most-Used Record (or Reset Settings).
+  Removing the tool does not clear them, so clear them first.
 
 ## Uninstall
 
